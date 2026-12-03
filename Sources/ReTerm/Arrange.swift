@@ -3,7 +3,7 @@ import AppKit
 /// Where the window's pieces stand, as one likes them, kept: the side buttons traded corner for corner, and the
 /// title's line traded with the line at the foot. Set with ReDesk's keys while this app is in front (⌃ and a
 /// corner's number held, 1 top left, 2 top right, 3 bottom left, 4 bottom right, whichever button stands
-/// there, then an arrow: that button to the next corner that way; ⌃⌥↑ / ↓: the title at the top or at the foot); ReDesk tells it (com.artursavytskyi.re.arrange). What moves leaves and
+/// there, then an arrow: that button to the next corner that way; ⌃⌥← / →: its side pieces to the other side; ⌃⌥↑ / ↓: the title at the top or at the foot); ReDesk tells it (com.artursavytskyi.re.arrange). What moves leaves and
 /// comes back quietly, as ReDesk's pieces do: a fade as it drifts a few points its way, in again settling there.
 enum Arrange {
     /// the corners top left, top right, bottom left, bottom right: which one's buttons (as the app puts them)
@@ -22,6 +22,12 @@ enum Arrange {
         set { UserDefaults.standard.set(newValue, forKey: "arrange.bands") }
     }
 
+    /// the window's pieces on its sides (its widgets: tabs, lists, the side choices) on the other side
+    static var sidesTraded: Bool {
+        get { UserDefaults.standard.bool(forKey: "arrange.sides") }
+        set { UserDefaults.standard.set(newValue, forKey: "arrange.sides") }
+    }
+
     /// where a button the app puts in a corner stands now
     static func corner(left: Bool, top: Bool) -> (left: Bool, top: Bool) {
         let home = (top ? 0 : 2) + (left ? 0 : 1)
@@ -32,13 +38,14 @@ enum Arrange {
     static func start() {
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("com.artursavytskyi.re.arrange"), object: nil, queue: .main) { note in
-            // "<bundle> <button1…4|bands> <left|right|up|down>"
+            // "<bundle> <button1…4|bands|sides> <left|right|up|down>"
             let parts = (note.object as? String ?? "").split(separator: " ").map(String.init)
             guard parts.count == 3, parts[0] == Bundle.main.bundleIdentifier else { return }
             switch parts[1] {
             case let what where what.hasPrefix("button"):
                 if let n = Int(what.dropFirst(6)), (1...4).contains(n) { moveButton(parts[2], from: n - 1) }
             case "bands": moveBands(parts[2])
+            case "sides": moveSides(parts[2])
             default: break
             }
         }
@@ -61,6 +68,13 @@ enum Arrange {
             o.swapAt(from, to)
             order = o
         }
+    }
+
+    /// → the pieces on the left to the right (and those on the right to the left), ← back
+    private static func moveSides(_ way: String) {
+        let traded = way == "right"
+        guard (way == "left" || way == "right"), traded != sidesTraded else { return }
+        glide { sidesTraded = traded }
     }
 
     /// ↑ the title back at the top, ↓ to the foot

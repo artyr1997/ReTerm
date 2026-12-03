@@ -36,6 +36,10 @@ enum Spacing {
     static func titleLine(_ H: CGFloat) -> CGFloat { Arrange.bandsTraded ? H - band(H) : band(H) }
     /// the middle of the line at the foot (at the top, traded with the title's)
     static func footLine(_ H: CGFloat) -> CGFloat { Arrange.bandsTraded ? band(H) : H - band(H) }
+    /// a piece on one side of the window, on the other with the sides traded (Arrange): mirrored across W
+    static func side(_ r: NSRect, _ W: CGFloat) -> NSRect {
+        Arrange.sidesTraded ? NSRect(x: W - r.maxX, y: r.minY, width: r.width, height: r.height) : r
+    }
 
     static func start() {
         let center = DistributedNotificationCenter.default()

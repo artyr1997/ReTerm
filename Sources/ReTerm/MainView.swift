@@ -107,14 +107,14 @@ class ModePage: Flipped {
 
     /// the history's place: on the left; in a small window under the search
     var historyFrame: NSRect {
-        small ? NSRect(x: area.minX, y: area.minY + 48, width: max(0, list - 12), height: max(0, area.height - 48))
-              : NSRect(x: area.minX, y: area.minY, width: max(0, list - 40), height: area.height)
+        Spacing.side(small ? NSRect(x: area.minX, y: area.minY + 48, width: max(0, list - 12), height: max(0, area.height - 48))
+                           : NSRect(x: area.minX, y: area.minY, width: max(0, list - 40), height: area.height), bounds.width)
     }
 
     /// where the conversation goes: right of the history; in a small window under its name
     var column: NSRect {
         let top: CGFloat = small ? 40 : 0
-        return NSRect(x: area.minX + list, y: area.minY + top, width: max(0, area.width - list), height: max(0, area.height - top))
+        return Spacing.side(NSRect(x: area.minX + list, y: area.minY + top, width: max(0, area.width - list), height: max(0, area.height - top)), bounds.width)
     }
 
     func layoutTitle() {
@@ -123,7 +123,7 @@ class ModePage: Flipped {
         // window's foot, on the line the bottom buttons' feet stand on (in a small window, near the bottom edge)
         let full = main?.full ?? false
         let colTop = Spacing.innerTop(H) + 135
-        choices.frame = NSRect(x: Spacing.column(W) - 29, y: colTop, width: 58, height: max(0, H - 2 * colTop))
+        choices.frame = Spacing.side(NSRect(x: Spacing.column(W) - 29, y: colTop, width: 58, height: max(0, H - 2 * colTop)), W)
         choices.isHidden = small || full
         let footY = small ? H - 30 : Spacing.footLine(H) - 9
         foot.frame = NSRect(x: W * 0.25, y: footY, width: W * 0.5, height: 18)
