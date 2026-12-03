@@ -26,10 +26,16 @@ enum Spacing {
     }
     /// a side button at a corner: its column's middle on the column, its top at what is shown's top (a bottom
     /// one's foot at its foot) (in a flipped view)
+    /// (`left` and `top` where the app puts it; it stands where it has been moved to, Arrange)
     static func button(width: CGFloat, height: CGFloat, left: Bool, top: Bool, _ W: CGFloat, _ H: CGFloat) -> NSRect {
-        NSRect(x: left ? column(W) - width / 2 : W - column(W) - width / 2,
-               y: top ? innerTop(H) : H - innerTop(H) - height, width: width, height: height)
+        let at = Arrange.corner(left: left, top: top)
+        return NSRect(x: at.left ? column(W) - width / 2 : W - column(W) - width / 2,
+                      y: at.top ? innerTop(H) : H - innerTop(H) - height, width: width, height: height)
     }
+    /// the middle of the title's line, from the top (at the foot, traded with that line: Arrange)
+    static func titleLine(_ H: CGFloat) -> CGFloat { Arrange.bandsTraded ? H - band(H) : band(H) }
+    /// the middle of the line at the foot (at the top, traded with the title's)
+    static func footLine(_ H: CGFloat) -> CGFloat { Arrange.bandsTraded ? band(H) : H - band(H) }
 
     static func start() {
         let center = DistributedNotificationCenter.default()

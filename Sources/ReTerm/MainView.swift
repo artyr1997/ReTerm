@@ -125,7 +125,7 @@ class ModePage: Flipped {
         let colTop = Spacing.innerTop(H) + 135
         choices.frame = NSRect(x: Spacing.column(W) - 29, y: colTop, width: 58, height: max(0, H - 2 * colTop))
         choices.isHidden = small || full
-        let footY = small ? H - 30 : H - Spacing.band(H) - 9
+        let footY = small ? H - 30 : Spacing.footLine(H) - 9
         foot.frame = NSRect(x: W * 0.25, y: footY, width: W * 0.5, height: 18)
         foot.isHidden = full
         modeName.attributedStringValue = attributed(t(modeWord), Fonts.buttons(12), NSColor(white: 1, alpha: 0.48), kern: 3.6, align: .center)
