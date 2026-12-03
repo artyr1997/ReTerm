@@ -3,7 +3,7 @@ import AppKit
 /// Where the window's pieces stand, as one likes them, kept: the side buttons traded corner for corner, and the
 /// title's line traded with the line at the foot. Set with ReDesk's keys while this app is in front (⌃ and a
 /// corner's number held, 1 top left, 2 top right, 3 bottom left, 4 bottom right, whichever button stands
-/// there, then an arrow: that button to the next corner that way; ⌃⌘↑ / ↓: the title at the top or at the foot); ReDesk tells it (com.artursavytskyi.re.arrange). What moves leaves and
+/// there, then an arrow: that button to the next corner that way; ⌃⌥↑ / ↓: the title at the top or at the foot); ReDesk tells it (com.artursavytskyi.re.arrange). What moves leaves and
 /// comes back quietly, as ReDesk's pieces do: a fade as it drifts a few points its way, in again settling there.
 enum Arrange {
     /// the corners top left, top right, bottom left, bottom right: which one's buttons (as the app puts them)
