@@ -2,8 +2,8 @@ import AppKit
 
 /// Where the window's pieces stand, as one likes them, kept: the side buttons traded corner for corner, and the
 /// title's line traded with the line at the foot. Set with ReDesk's keys while this app is in front (⌃ and a
-/// button's number held, 1 top left, 2 top right, 3 bottom left, 4 bottom right as the app puts them, then an
-/// arrow: that button to the next corner that way; ⌃⌘↑ / ↓: the title at the top or at the foot); ReDesk tells it (com.artursavytskyi.re.arrange). What moves leaves and
+/// corner's number held, 1 top left, 2 top right, 3 bottom left, 4 bottom right, whichever button stands
+/// there, then an arrow: that button to the next corner that way; ⌃⌘↑ / ↓: the title at the top or at the foot); ReDesk tells it (com.artursavytskyi.re.arrange). What moves leaves and
 /// comes back quietly, as ReDesk's pieces do: a fade as it drifts a few points its way, in again settling there.
 enum Arrange {
     /// the corners top left, top right, bottom left, bottom right: which one's buttons (as the app puts them)
@@ -32,52 +32,30 @@ enum Arrange {
     static func start() {
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("com.artursavytskyi.re.arrange"), object: nil, queue: .main) { note in
-            // "<bundle> <buttons|bands> <left|right|up|down>"
+            // "<bundle> <button1…4|bands> <left|right|up|down>"
             let parts = (note.object as? String ?? "").split(separator: " ").map(String.init)
             guard parts.count == 3, parts[0] == Bundle.main.bundleIdentifier else { return }
             switch parts[1] {
-            case "buttons": moveButton(parts[2])
             case let what where what.hasPrefix("button"):
-                if let n = Int(what.dropFirst(6)), (1...4).contains(n) { moveButton(parts[2], home: n - 1) }
+                if let n = Int(what.dropFirst(6)), (1...4).contains(n) { moveButton(parts[2], from: n - 1) }
             case "bands": moveBands(parts[2])
             default: break
             }
         }
     }
 
-    /// the buttons in the quarter of the window under the pointer to the next corner that way, trading places
-    /// with those there; the other two corners stay
-    /// the buttons the app puts in that corner (0 top left … 3 bottom right), wherever they stand, to the
-    /// next corner that way
-    private static func moveButton(_ way: String, home: Int) {
-        guard let from = order.firstIndex(of: home), let to = next(from, way) else { return }
-        glide {
-            var o = order
-            o.swapAt(from, to)
-            order = o
-        }
-    }
-
-    private static func next(_ from: Int, _ way: String) -> Int? {
+    /// the buttons standing in that corner now (0 top left … 3 bottom right), whichever they are, to the next
+    /// corner that way, trading places with those there; the other two corners stay
+    private static func moveButton(_ way: String, from: Int) {
+        let to: Int?
         switch way {
-        case "left": return from % 2 == 1 ? from - 1 : nil
-        case "right": return from % 2 == 0 ? from + 1 : nil
-        case "up": return from >= 2 ? from - 2 : nil
-        case "down": return from < 2 ? from + 2 : nil
-        default: return nil
+        case "left": to = from % 2 == 1 ? from - 1 : nil
+        case "right": to = from % 2 == 0 ? from + 1 : nil
+        case "up": to = from >= 2 ? from - 2 : nil
+        case "down": to = from < 2 ? from + 2 : nil
+        default: to = nil
         }
-    }
-
-    private static func moveButton(_ way: String) {
-        let at = NSEvent.mouseLocation
-        // the window under the pointer, else the one in front (the pointer's nearest quarter of it)
-        guard let window = NSApp.orderedWindows.first(where: { $0.isVisible && $0.frame.contains(at) && $0.contentView != nil })
-                ?? [NSApp.keyWindow, NSApp.mainWindow].compactMap({ $0 }).first(where: { $0.isVisible && $0.contentView != nil })
-                ?? NSApp.orderedWindows.first(where: { $0.isVisible && $0.contentView != nil }),
-              let content = window.contentView else { return }
-        let p = window.convertPoint(fromScreen: at)
-        let from = (p.y > content.bounds.height / 2 ? 0 : 2) + (p.x < content.bounds.width / 2 ? 0 : 1)
-        guard let to = next(from, way) else { return }
+        guard let to else { return }
         glide {
             var o = order
             o.swapAt(from, to)
