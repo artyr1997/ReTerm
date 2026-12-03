@@ -1,9 +1,9 @@
 import AppKit
 
 /// Where the window's pieces stand, as one likes them, kept: the side buttons traded corner for corner, and the
-/// title's line traded with the line at the foot. Set with ReDesk's keys while the pointer is over this app's
-/// window (⌃⌥ and an arrow: the button in that quarter of the window to the next corner that way; ⌃⌥⇧↑ / ↓:
-/// the title at the top or at the foot); ReDesk tells it (com.artursavytskyi.re.arrange). What moves leaves and
+/// title's line traded with the line at the foot. Set with ReDesk's keys while this app is in front (⌃⌥⌘ and
+/// an arrow: the button in the quarter of the window the pointer is nearest to the next corner that way;
+/// ⌃⌥⌘⇧↑ / ↓: the title at the top or at the foot); ReDesk tells it (com.artursavytskyi.re.arrange). What moves leaves and
 /// comes back quietly, as ReDesk's pieces do: a fade as it drifts a few points its way, in again settling there.
 enum Arrange {
     /// the corners top left, top right, bottom left, bottom right: which one's buttons (as the app puts them)
@@ -47,7 +47,10 @@ enum Arrange {
     /// with those there; the other two corners stay
     private static func moveButton(_ way: String) {
         let at = NSEvent.mouseLocation
-        guard let window = NSApp.orderedWindows.first(where: { $0.isVisible && $0.frame.contains(at) && $0.contentView != nil }),
+        // the window under the pointer, else the one in front (the pointer's nearest quarter of it)
+        guard let window = NSApp.orderedWindows.first(where: { $0.isVisible && $0.frame.contains(at) && $0.contentView != nil })
+                ?? [NSApp.keyWindow, NSApp.mainWindow].compactMap({ $0 }).first(where: { $0.isVisible && $0.contentView != nil })
+                ?? NSApp.orderedWindows.first(where: { $0.isVisible && $0.contentView != nil }),
               let content = window.contentView else { return }
         let p = window.convertPoint(fromScreen: at)
         let from = (p.y > content.bounds.height / 2 ? 0 : 2) + (p.x < content.bounds.width / 2 ? 0 : 1)
