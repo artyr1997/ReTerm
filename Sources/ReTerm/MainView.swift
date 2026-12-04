@@ -142,7 +142,8 @@ class ModePage: Flipped {
             title.frame = NSRect(x: area.minX + list, y: area.minY, width: max(0, area.width - list), height: 28)
         } else {
             let maxW = W * 0.5
-            title.frame = NSRect(x: (W - maxW) / 2, y: 28, width: maxW, height: 32)
+            // on the title's line (at the foot, traded with the foot's: ⌃⌥↑ / ↓)
+            title.frame = NSRect(x: (W - maxW) / 2, y: Spacing.titleLine(H) - 16, width: maxW, height: 32)
         }
     }
 }
