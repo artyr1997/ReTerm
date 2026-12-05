@@ -46,8 +46,8 @@ enum Words {
 }
 
 /// An unseen field that takes what is typed for a word of four (the keyboard's input methods with it, so any
-/// script): it tells each change. Enter keeps exactly four (fewer: nothing happens), or with nothing typed the
-/// word's own again; Esc, a click anywhere (a right click on the same button too), another app or window in
+/// script): it tells each change, in capitals. The fourth character keeps the word at once; Enter with nothing typed
+/// gives the word its own again; Esc, a click anywhere (a right click on the same button too), another app or window in
 /// front: it ends unchanged (nil), the word back as it was.
 final class RenameField: NSTextField, NSTextFieldDelegate {
     var onChange: ((String) -> Void)?
@@ -110,10 +110,17 @@ final class RenameField: NSTextField, NSTextFieldDelegate {
         onEnd?(text)
     }
 
+    /// in capitals as it is typed (a script without them as it is); the fourth one typed keeps it at once
     func controlTextDidChange(_ obj: Notification) {
+        let composing = (currentEditor() as? NSTextView)?.hasMarkedText() == true
         var text = stringValue.replacingOccurrences(of: "\n", with: "")
-        if text.count > Self.length { text = String(text.prefix(Self.length)); stringValue = text }
+        if text.count > Self.length { text = String(text.prefix(Self.length)) }
+        if !composing {
+            text = text.uppercased()
+            if text != stringValue { stringValue = text }
+        }
         onChange?(text)
+        if !composing && text.count == Self.length { end(text) }
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
