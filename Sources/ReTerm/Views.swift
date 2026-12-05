@@ -22,10 +22,10 @@ final class SideButton: NSView {
     var top = false { didSet { invalidateIntrinsicContentSize(); needsDisplay = true } }
     var title: String? { didSet { toolTip = title } }
 
-    static let size: CGFloat = 20
+    static var size: CGFloat { 20 * Scale.buttons }
     /// a letter and the space after it (0.6em)
-    static let advance: CGFloat = 32
-    static let width: CGFloat = 42
+    static var advance: CGFloat { 32 * Scale.buttons }
+    static var width: CGFloat { 42 * Scale.buttons }
 
     private var hover = false { didSet { needsDisplay = true } }
     /// the one chosen: framed in the ink (on glass a frame means chosen)
@@ -70,7 +70,7 @@ final class SideButton: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let attrs: [NSAttributedString.Key: Any] = [
-            .font: Fonts.buttons(Self.size),
+            .font: Fonts.side(Self.size),
             // the ink, a little faint until pointed at
             .foregroundColor: NSColor(white: 1, alpha: 0.8 * (hover || chosen ? 1 : 0.75)),
         ]

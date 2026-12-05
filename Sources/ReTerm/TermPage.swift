@@ -863,7 +863,7 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
             } else {
                 box.string = commands[historyAt]
             }
-        case (24, .command), (24, [.command, .shift]): setSize(fontSize + 1) // ⌘=
+        case (24, .command): setSize(fontSize + 1)                          // ⌘=
         case (27, .command): setSize(fontSize - 1)                          // ⌘-
         case (29, .command): setSize(Self.sizes.plain)                      // ⌘0
         default:
