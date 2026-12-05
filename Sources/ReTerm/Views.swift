@@ -36,6 +36,11 @@ final class SideButton: NSView {
         self.key = key
         self.action = action
         super.init(frame: .zero)
+        NotificationCenter.default.addObserver(forName: Words.changed, object: nil, queue: .main) { [weak self] _ in
+            self?.needsDisplay = true
+            self?.invalidateIntrinsicContentSize()
+            self?.superview?.needsLayout = true
+        }
         NotificationCenter.default.addObserver(forName: Lang.changed, object: nil, queue: .main) { [weak self] _ in
             self?.needsDisplay = true
             self?.invalidateIntrinsicContentSize()
@@ -47,7 +52,15 @@ final class SideButton: NSView {
 
     override var isFlipped: Bool { true }
 
-    var shown: String { t(word, as: key) }
+    /// what is being typed for its word (a right click): shown in its place, the places still to fill dotted
+    var editing: String? {
+        didSet { needsDisplay = true; invalidateIntrinsicContentSize(); superview?.needsLayout = true }
+    }
+
+    var shown: String {
+        guard let editing else { return t(word, as: key) }
+        return editing + String(repeating: "·", count: max(0, RenameField.length - editing.count))
+    }
 
     var padTop: CGFloat { top ? Self.size * 0.55 : 0 }
 
@@ -85,6 +98,8 @@ final class SideButton: NSView {
     override func mouseExited(with event: NSEvent) { hover = false }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
     override func mouseDown(with event: NSEvent) {}
+    /// a right click: its word typed anew (four characters, any language)
+    override func rightMouseDown(with event: NSEvent) { Words.rename(self) }
     override func mouseUp(with event: NSEvent) {
         if bounds.contains(convert(event.locationInWindow, from: nil)) { action() }
     }

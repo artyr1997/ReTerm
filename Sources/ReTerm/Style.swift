@@ -106,7 +106,8 @@ final class Lang {
 
     /// a button's word in the desk's language; `as` names it where the same word means another thing
     func t(_ word: String, as key: String? = nil) -> String {
-        let target = japanese ? (words[key ?? word] ?? word) : word
+        // one's own word first (a side button's, set with a right click), else as it comes, in English
+        let target = Words.own(key ?? word) ?? word
         guard frame >= 0 else { return target }
         let elapsed = Double(frame) * step
         var out = ""
