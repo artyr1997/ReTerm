@@ -61,13 +61,8 @@ enum Hints {
     /// where in it it is drawn: a side button's letters, a line's words (as wide as they are), else as it says, or all of it
     private static func ink(_ v: NSView) -> NSRect {
         if let s = v as? HintShaped { return s.hintRect }
-        // (a boxed one, taller than its letters: all of it)
-        if let b = v as? SideButton, b.bounds.height < b.padTop + CGFloat(max(b.shown.count, 1)) * SideButton.advance + 8 {
-            let n = CGFloat(max(b.shown.count, 1))
-            let r = NSRect(x: b.bounds.midX - SideButton.size / 2, y: b.padTop, width: SideButton.size,
-                           height: (n - 1) * SideButton.advance + SideButton.size + 2)
-            return b.isFlipped ? r : NSRect(x: r.minX, y: b.bounds.height - r.maxY, width: r.width, height: r.height)
-        }
+        // a side button: all of it, as its frame when chosen
+        if v is SideButton { return v.bounds }
         var text: NSAttributedString?
         var align = NSTextAlignment.center
         if let f = v as? NSTextField {
@@ -146,7 +141,7 @@ enum Hints {
             // in the board's points (from the bottom left), whatever the window's own way up
             var r = v.convert(ink(v), to: root)
             if root.isFlipped { r.origin.y = root.bounds.height - r.maxY }
-            return HintBoard.Target(rect: r, hint: h)
+            return HintBoard.Target(rect: r, hint: h, pad: v is SideButton ? 0 : 7)
         }, nameFont: Fonts.side(11), wordsFont: Fonts.words(13))
         board.autoresizingMask = [.width, .height]
         board.onClick = { hide() }

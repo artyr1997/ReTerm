@@ -19,6 +19,8 @@ final class HintBoard: NSView {
         /// where it is drawn, in the board's own points (from the bottom left)
         let rect: NSRect
         let hint: Hint
+        /// how far the frame stands out of it: 0 for a side button, framed as when it is chosen
+        var pad: CGFloat = 7
     }
 
     private enum Side { case left, right, top, bottom }
@@ -86,7 +88,7 @@ final class HintBoard: NSView {
         let margin: CGFloat = 16
         var placed: [Placed] = targets.compactMap { t in
             guard t.rect.width > 1, t.rect.height > 1 else { return nil }
-            let frame = t.rect.insetBy(dx: -7, dy: -7).integral
+            let frame = t.rect.insetBy(dx: -t.pad, dy: -t.pad).integral
             let x = t.rect.midX / max(W, 1)
             let side: Side = x < 0.34 ? .left : x > 0.66 ? .right : (t.rect.midY > H / 2 ? .top : .bottom)
             let a = text(t.hint)
@@ -341,6 +343,12 @@ final class HintCard: NSView {
         glass.frame = bounds.insetBy(dx: HintBoard.arm, dy: HintBoard.arm)
         glass.autoresizingMask = [.width, .height]
         addSubview(glass)
+        // darker than the window under it
+        let shade = NSView(frame: glass.frame)
+        shade.wantsLayer = true
+        shade.layer?.backgroundColor = NSColor(white: 0, alpha: 0.5).cgColor
+        shade.autoresizingMask = [.width, .height]
+        addSubview(shade)
         let ink = HintInk(frame: bounds)
         ink.card = self
         ink.autoresizingMask = [.width, .height]
