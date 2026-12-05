@@ -38,10 +38,12 @@ enum Arrange {
     static func start() {
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("com.artursavytskyi.re.arrange"), object: nil, queue: .main) { note in
-            // "<bundle> <button1…4|bands|sides> <left|right|up|down>"
+            // "<bundle> <button1…4|rename1…4|bands|sides> <left|right|up|down|here>"
             let parts = (note.object as? String ?? "").split(separator: " ").map(String.init)
             guard parts.count == 3, parts[0] == Bundle.main.bundleIdentifier else { return }
             switch parts[1] {
+            case let what where what.hasPrefix("rename"):
+                if let n = Int(what.dropFirst(6)), (1...4).contains(n) { renameAt(n - 1) }
             case let what where what.hasPrefix("button"):
                 if let n = Int(what.dropFirst(6)), (1...4).contains(n) { moveButton(parts[2], from: n - 1) }
             case "bands": moveBands(parts[2])
@@ -75,6 +77,30 @@ enum Arrange {
         let traded = way == "right"
         guard (way == "left" || way == "right"), traded != sidesTraded else { return }
         glide { sidesTraded = traded }
+    }
+
+    /// ⌃, a corner's number and Enter (told by ReDesk): the side button standing in that corner of the window
+    /// in front (0 top left … 3 bottom right) renamed, its word typed anew
+    private static func renameAt(_ corner: Int) {
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.orderedWindows.first(where: \.isVisible),
+              let content = window.contentView else { return }
+        var found: [SideButton] = []
+        func collect(_ v: NSView) {
+            for s in v.subviews where !s.isHidden && s.alphaValue > 0.01 {
+                if let b = s as? SideButton { found.append(b) } else { collect(s) }
+            }
+        }
+        collect(content)
+        let size = content.bounds.size
+        let want = NSPoint(x: corner % 2 == 0 ? 0 : size.width, y: corner < 2 ? size.height : 0)
+        // the one in that quarter of the window, nearest its corner
+        let inQuarter = found.compactMap { b -> (SideButton, CGFloat)? in
+            let r = b.convert(b.bounds, to: content)
+            let c = content.isFlipped ? NSPoint(x: r.midX, y: size.height - r.midY) : NSPoint(x: r.midX, y: r.midY)
+            guard (c.x < size.width / 2) == (corner % 2 == 0), (c.y > size.height / 2) == (corner < 2) else { return nil }
+            return (b, hypot(c.x - want.x, c.y - want.y))
+        }
+        if let b = inQuarter.min(by: { $0.1 < $1.1 })?.0 { Words.rename(b) }
     }
 
     /// ↑ the title back at the top, ↓ to the foot
