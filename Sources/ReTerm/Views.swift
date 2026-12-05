@@ -418,7 +418,7 @@ struct Choice {
 
 /// The choices down the left column as ReSurf's tabs (and ReDesk's wallpapers): a dash each, the chosen one
 /// long and strong, the others short and faint; the pointer over one names it at the foot.
-final class ChoiceDashes: Flipped {
+final class ChoiceDashes: Flipped, HintShaped {
     var items: [Choice] = [] { didSet { needsDisplay = true } }
     var chosen = "" { didSet { needsDisplay = true } }
     var pick: ((String) -> Void)?
@@ -434,6 +434,12 @@ final class ChoiceDashes: Flipped {
     private static let step: CGFloat = 16
 
     private var top: CGFloat { max(0, (bounds.height - CGFloat(items.count) * Self.step) / 2) }
+
+    /// the dashes, for the hints' frame
+    var hintRect: NSRect {
+        guard !items.isEmpty else { return .zero }
+        return NSRect(x: bounds.midX - 14, y: top, width: 28, height: CGFloat(items.count) * Self.step)
+    }
 
     private func index(_ p: NSPoint) -> Int? {
         let i = Int(floor((p.y - top) / Self.step))
