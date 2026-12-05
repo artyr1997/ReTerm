@@ -40,17 +40,23 @@ enum Words {
             }
             if let before, before !== field, (before as? NSView)?.window === window { window.makeFirstResponder(before) }
         }
-        window.makeFirstResponder(field)
+        field.owner = b
+        field.start(in: window)
     }
 }
 
 /// An unseen field that takes what is typed for a word of four (the keyboard's input methods with it, so any
-/// script): it tells each change; Enter ends it with exactly four (else nothing happens), or with nothing (its
-/// own word again); Esc, or the focus gone, ends it unchanged (nil).
+/// script): it tells each change. Enter keeps exactly four (fewer: nothing happens), or with nothing typed the
+/// word's own again; Esc, a click anywhere (a right click on the same button too), another app or window in
+/// front: it ends unchanged (nil), the word back as it was.
 final class RenameField: NSTextField, NSTextFieldDelegate {
     var onChange: ((String) -> Void)?
     var onEnd: ((String?) -> Void)?
+    /// the button or word being renamed: a click on it ends it, and does nothing else
+    weak var owner: NSView?
     private var done = false
+    private var monitors: [Any] = []
+    private var watchers: [NSObjectProtocol] = []
     static let length = 4
 
     init() {
@@ -65,9 +71,42 @@ final class RenameField: NSTextField, NSTextFieldDelegate {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    /// typing begins: the keys and the clicks watched until it ends
+    func start(in window: NSWindow) {
+        if let m = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] e in
+            guard let self, !self.done else { return e }
+            // a word being composed (an input method): its own Enter and Esc
+            if (self.currentEditor() as? NSTextView)?.hasMarkedText() == true { return e }
+            switch e.keyCode {
+            case 53: self.end(nil); return nil
+            case 36, 76: self.keep(); return nil
+            default: return e
+            }
+        }) { monitors.append(m) }
+        if let m = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown], handler: { [weak self] e in
+            guard let self, !self.done else { return e }
+            let onOwner = self.owner.map { o in o.window === e.window && o.bounds.contains(o.convert(e.locationInWindow, from: nil)) } ?? false
+            self.end(nil)
+            return onOwner ? nil : e
+        }) { monitors.append(m) }
+        let center = NotificationCenter.default
+        watchers.append(center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in self?.end(nil) })
+        watchers.append(center.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in self?.end(nil) })
+        if !window.makeFirstResponder(self) { end(nil) }
+    }
+
+    private func keep() {
+        let text = stringValue
+        if text.isEmpty || text.count == Self.length { end(text) } else { NSSound.beep() }
+    }
+
     private func end(_ text: String?) {
         guard !done else { return }
         done = true
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors = []
+        watchers.forEach(NotificationCenter.default.removeObserver)
+        watchers = []
         onEnd?(text)
     }
 
@@ -79,15 +118,9 @@ final class RenameField: NSTextField, NSTextFieldDelegate {
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         switch selector {
-        case #selector(NSResponder.insertNewline(_:)):
-            let text = stringValue
-            if text.isEmpty || text.count == Self.length { end(text) } else { NSSound.beep() }
-            return true
-        case #selector(NSResponder.cancelOperation(_:)):
-            end(nil)
-            return true
-        default:
-            return false
+        case #selector(NSResponder.insertNewline(_:)): keep(); return true
+        case #selector(NSResponder.cancelOperation(_:)): end(nil); return true
+        default: return false
         }
     }
 
