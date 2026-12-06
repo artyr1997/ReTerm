@@ -40,8 +40,9 @@ final class HintBoard: NSView {
     static let arm: CGFloat = 7
     static let plusLine: CGFloat = 1.5
     static let pad = NSSize(width: 18, height: 14)
-    /// how much darker than a window's glass a card is (in the windows; on the desk, as a window)
-    static var shade: CGFloat = 0.5
+    /// how much darker a card's glass is: in the windows as their popups' (INFO's) pane, blurring the window
+    /// under it; on the desk none, as a window's, blurring what is behind
+    static var shade: CGFloat = 0.32
 
     init(frame: NSRect, targets: [Target], nameFont: NSFont, wordsFont: NSFont) {
         self.targets = targets
@@ -377,7 +378,7 @@ final class HintCard: NSView {
         super.init(frame: frame)
         wantsLayer = true
         glass.material = .hudWindow
-        glass.blendingMode = .behindWindow
+        glass.blendingMode = HintBoard.shade > 0 ? .withinWindow : .behindWindow
         glass.state = .active
         glass.appearance = NSAppearance(named: .darkAqua)
         glass.frame = bounds.insetBy(dx: HintBoard.arm, dy: HintBoard.arm)

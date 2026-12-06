@@ -328,7 +328,7 @@ final class InputBox: Flipped, NSTextViewDelegate {
         guard let layout = text.layoutManager, let container = text.textContainer else { return 30 }
         layout.ensureLayout(for: container)
         let used = max(layout.usedRect(for: container).height, size * lineHeight)
-        return min(used, maxHeight) + 4 + 8 + 2
+        return min(used, maxHeight) + 4 + 8 + 3
     }
 
     override func layout() {
@@ -338,8 +338,8 @@ final class InputBox: Flipped, NSTextViewDelegate {
 
     override func draw(_ dirtyRect: NSRect) {
         Ink.line.setFill()
-        // the line under what is typed, 2pt
-        NSRect(x: 0, y: bounds.height - 2, width: bounds.width, height: 2).fill()
+        // the line under what is typed, 3pt
+        NSRect(x: 0, y: bounds.height - 3, width: bounds.width, height: 3).fill()
     }
 
     func textDidChange(_ notification: Notification) { changed() }

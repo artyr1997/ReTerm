@@ -72,7 +72,10 @@ enum Hints {
                 let area = f.cell?.drawingRect(forBounds: f.bounds) ?? f.bounds
                 let w = min(ceil(text.size().width - kern), area.width)
                 let x: CGFloat
-                switch f.alignment {
+                // the words' own alignment if they have one (a label's is often only in its words)
+                var align = f.alignment
+                if let p = text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle, p.alignment != .natural { align = p.alignment }
+                switch align {
                 case .left, .natural: x = area.minX + 2
                 case .right: x = area.maxX - w - 2
                 default: x = area.midX - w / 2
@@ -107,6 +110,8 @@ enum Hints {
 
     static func show() {
         guard !shown, let window = NSApp.keyWindow, let root = window.contentView else { return }
+        // laid out now, so nothing lays itself out (and shows itself again) once it has faded
+        root.layoutSubtreeIfNeeded()
         // the window's targets: the side buttons and the marked pieces shown now, and what holds them
         var targets: [(NSView, Hint)] = []
         var holding = Set<ObjectIdentifier>()

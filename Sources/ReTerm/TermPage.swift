@@ -66,6 +66,8 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
     private let talkScroll: FadeScroll
     private let talk: Transcript
     private let box = InputBox()
+    /// whether the program's screen is what is shown (the rest faded for it): changed only when it changes
+    private var screenShown = false
     private let whereLabel = label("", Fonts.words(11.2), NSColor(white: 1, alpha: 0.4))
     private let hintsLabel = NSTextField(wrappingLabelWithString: "")
     private let screen: TerminalScreen
@@ -943,8 +945,11 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
         let showScreen = full || mode == .plain
         screen.frame = mode == .plain ? A : column
         screen.isHidden = !showScreen
-        for v in [talkScroll, box, whereLabel, hintsLabel, history, title, search, modeName] as [NSView] {
-            v.alphaValue = showScreen ? 0 : 1
+        if showScreen != screenShown {
+            screenShown = showScreen
+            for v in [talkScroll, box, whereLabel, hintsLabel, history, title, search, modeName] as [NSView] {
+                v.alphaValue = showScreen ? 0 : 1
+            }
         }
         if mode == .plain { history.isHidden = true }
     }
