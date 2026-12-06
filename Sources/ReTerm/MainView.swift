@@ -131,7 +131,8 @@ class ModePage: Flipped {
         foot.frame = NSRect(x: W * 0.25, y: footY, width: W * 0.5, height: 24)
         modeName.attributedStringValue = attributed(t(modeWord), Fonts.buttons(12), NSColor(white: 1, alpha: 0.48), kern: 3.6, align: .center)
         modeName.isHidden = !small
-        search.isHidden = !small
+        // (the history's search: none, the history being on the left only in a large window)
+        search.isHidden = true
         if search.isHidden && !search.stringValue.isEmpty {
             search.stringValue = ""
             historyList?.query = ""
@@ -233,7 +234,8 @@ final class MainView: Flipped {
         let W = bounds.width, H = bounds.height
         let small = W < 760 || H < 560
         // FULL: the history gone, the conversation alone between the side buttons (they and its pieces stay)
-        let list: CGFloat = full ? 0 : small ? W * 0.34 + 12 : min(300, max(190, W * 0.24))
+        // a small window: the conversation alone, no history
+        let list: CGFloat = full || small ? 0 : min(300, max(190, W * 0.24))
         let area: NSRect
         if small && !full {
             area = NSRect(x: 36, y: 48, width: max(0, W - 36 - 24), height: max(0, H - 48 - 44))
