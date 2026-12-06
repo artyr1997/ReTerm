@@ -121,7 +121,6 @@ class ModePage: Flipped {
         Hints.mark(choices, "\(modeWord.isEmpty ? "Choices" : modeWord)", "What talks here: a dash each, the chosen one longer. A click picks another.")
         Hints.mark(title, "Title", "The conversation shown.")
         Hints.mark(foot, "Chosen", "The one chosen, and how it is going.")
-        if let h = historyList { Hints.mark(h, "History", "The conversations before. A click opens one again.") }
         let W = bounds.width, H = bounds.height
         // the choices on the left buttons' column, between TERM and CHAT (as ReSurf's tabs); the foot at the
         // window's foot, on the line the bottom buttons' feet stand on (in a small window, near the bottom edge)

@@ -30,6 +30,9 @@ final class HintBoard: NSView {
     private let wordsFont: NSFont
     /// a click anywhere on it
     var onClick: (() -> Void)?
+    /// the app's sign, its kanji in ink, in the middle (in the apps' windows; none on the desk)
+    var sign: NSImage?
+    private var signLayer: CALayer?
 
     private static let ease = CAMediaTimingFunction(controlPoints: 0.2, 0.7, 0.2, 1)
     private static let ink = NSColor(white: 1, alpha: 1)
@@ -46,6 +49,7 @@ final class HintBoard: NSView {
         self.wordsFont = wordsFont
         super.init(frame: frame)
         wantsLayer = true
+        layerUsesCoreImageFilters = true
         layer?.masksToBounds = false
     }
 
@@ -204,6 +208,7 @@ final class HintBoard: NSView {
             return $0.side == .top || $0.side == .bottom ? $0.frame.midX < $1.frame.midX : $0.frame.midY > $1.frame.midY
         }
         let now = CACurrentMediaTime()
+        if let sign { showSign(sign, root: root, at: now) }
         for (i, p) in sorted.enumerated() {
             let lag = 0.02 + Double(i) * 0.025
 
@@ -252,11 +257,44 @@ final class HintBoard: NSView {
         }
     }
 
+    /// the sign soaking in, as ink into paper: out of a blur, a little larger, to itself
+    private func showSign(_ image: NSImage, root: CALayer, at now: CFTimeInterval) {
+        let side = min(max(min(bounds.width, bounds.height) * 0.2, 80), 200)
+        let l = CALayer()
+        l.frame = CGRect(x: (bounds.width - side) / 2, y: (bounds.height - side) / 2, width: side, height: side).integral
+        l.contents = image
+        l.contentsGravity = .resizeAspect
+        l.contentsScale = window?.backingScaleFactor ?? 2
+        l.opacity = 0.9
+        let blur = CIFilter(name: "CIGaussianBlur", parameters: [kCIInputRadiusKey: 0])!
+        blur.name = "blur"
+        l.filters = [blur]
+        root.addSublayer(l)
+        signLayer = l
+        let ease = CAMediaTimingFunction(controlPoints: 0.2, 0.7, 0.2, 1)
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0
+        fade.toValue = 0.9
+        let grow = CABasicAnimation(keyPath: "transform.scale")
+        grow.fromValue = 1.12
+        grow.toValue = 1
+        let soak = CABasicAnimation(keyPath: "filters.blur.inputRadius")
+        soak.fromValue = 18
+        soak.toValue = 0
+        let all = CAAnimationGroup()
+        all.animations = [fade, grow, soak]
+        all.beginTime = now + 0.04
+        all.duration = 0.5
+        all.timingFunction = ease
+        all.fillMode = .backwards
+        l.add(all, forKey: "in")
+    }
+
     /// everything fading away together, at once
     func hide(_ done: @escaping () -> Void) {
         gone = true
         CATransaction.begin()
-        for l in lines {
+        for l in lines + (signLayer.map { [$0] } ?? []) {
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = l.presentation()?.opacity ?? l.opacity
             fade.toValue = 0

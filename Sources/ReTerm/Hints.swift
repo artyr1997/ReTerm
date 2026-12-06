@@ -157,6 +157,7 @@ enum Hints {
             return HintBoard.Target(rect: r, hint: h, pad: v is SideButton ? 0 : 7)
         }, nameFont: Fonts.side(11), wordsFont: Fonts.words(13))
         board.autoresizingMask = [.width, .height]
+        board.sign = Bundle.main.image(forResource: "sign")
         board.onClick = { hide() }
         root.addSubview(board)
         self.board = board
