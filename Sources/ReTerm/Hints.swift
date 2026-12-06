@@ -70,15 +70,16 @@ enum Hints {
                 let font = text.attribute(.font, at: 0, effectiveRange: nil) as? NSFont ?? f.font ?? Fonts.words(16)
                 let kern = text.attribute(.kern, at: text.length - 1, effectiveRange: nil) as? CGFloat ?? 0
                 let area = f.cell?.drawingRect(forBounds: f.bounds) ?? f.bounds
-                let w = min(ceil(text.size().width - kern), area.width)
+                // drawn with the last letter's space after it: the letters themselves are that much to the left
+                let full = min(ceil(text.size().width), area.width), w = max(0, full - kern)
                 let x: CGFloat
                 // the words' own alignment if they have one (a label's is often only in its words)
                 var align = f.alignment
                 if let p = text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle, p.alignment != .natural { align = p.alignment }
                 switch align {
                 case .left, .natural: x = area.minX + 2
-                case .right: x = area.maxX - w - 2
-                default: x = area.midX - w / 2
+                case .right: x = area.maxX - full - 2
+                default: x = area.midX - full / 2
                 }
                 // the line's top, its baseline under it, the capitals over that: framed evenly round those
                 let base = font.ascender

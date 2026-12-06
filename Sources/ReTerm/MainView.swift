@@ -85,7 +85,7 @@ class ModePage: Flipped {
         } else {
             text = ""
         }
-        foot.attributedStringValue = attributed(text, Fonts.buttons(11), NSColor(white: 1, alpha: 0.48), kern: 3.3, align: .center)
+        foot.attributedStringValue = attributed(text, Fonts.words(16), Ink.text, align: .center)
     }
 
     override init(frame: NSRect) {
@@ -124,13 +124,11 @@ class ModePage: Flipped {
         let W = bounds.width, H = bounds.height
         // the choices on the left buttons' column, between TERM and CHAT (as ReSurf's tabs); the foot at the
         // window's foot, on the line the bottom buttons' feet stand on (in a small window, near the bottom edge)
-        let full = main?.full ?? false
         let colTop = Spacing.innerTop(H) + 135
         choices.frame = Spacing.side(NSRect(x: Spacing.column(W) - 29, y: colTop, width: 58, height: max(0, H - 2 * colTop)), W)
-        choices.isHidden = small || full
-        let footY = small ? H - 30 : Spacing.footLine(H) - 9
-        foot.frame = NSRect(x: W * 0.25, y: footY, width: W * 0.5, height: 18)
-        foot.isHidden = full
+        choices.isHidden = small
+        let footY = small ? H - 34 : Spacing.footLine(H) - 12
+        foot.frame = NSRect(x: W * 0.25, y: footY, width: W * 0.5, height: 24)
         modeName.attributedStringValue = attributed(t(modeWord), Fonts.buttons(12), NSColor(white: 1, alpha: 0.48), kern: 3.6, align: .center)
         modeName.isHidden = !small
         search.isHidden = !small
@@ -186,7 +184,7 @@ final class MainView: Flipped {
         chatButton.action = { [weak self] in self?.show("chat") }
         chatButton.title = "LLM (⌘⇧C)"
         fullButton.action = { [weak self] in self?.toggleFull() }
-        fullButton.title = "The whole window (⌘⇧F)"
+        fullButton.title = "The history away, the conversation alone (⌘⇧F)"
         [termButton, novaButton, chatButton, fullButton].forEach(addSubview)
         addSubview(strip)
         addSubview(marks)
@@ -234,11 +232,12 @@ final class MainView: Flipped {
         super.layout()
         let W = bounds.width, H = bounds.height
         let small = W < 760 || H < 560
+        // FULL: the history gone, the conversation alone between the side buttons (they and its pieces stay)
         let list: CGFloat = full ? 0 : small ? W * 0.34 + 12 : min(300, max(190, W * 0.24))
         let area: NSRect
         if small && !full {
             area = NSRect(x: 36, y: 48, width: max(0, W - 36 - 24), height: max(0, H - 48 - 44))
-        } else if full || small {
+        } else if small {
             area = NSRect(x: 34, y: 36, width: max(0, W - 34 - 30), height: max(0, H - 36 - 22))
         } else {
             // as far from the buttons' columns as they are from the edges (narrower still if the window is wide)
@@ -259,7 +258,7 @@ final class MainView: Flipped {
             b.top = true
             let left = c == .topLeft || c == .bottomLeft
             b.frame = Spacing.button(width: SideButton.width, height: h, left: left, top: c == .topLeft || c == .topRight, W, H)
-            b.isHidden = small || full
+            b.isHidden = small
         }
         strip.frame = NSRect(x: 0, y: 0, width: W, height: 28)
         marks.frame = NSRect(x: 14, y: 14, width: 13, height: 40)
