@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Spacing.start()
         Arrange.start()
         Hints.start()
+        Ties.start()
         // keys of one's own, as set in ReDesk's keys popup (⌘/)
         OwnKeys.start(app: "ReTerm", standard: [
             "newWindow": .init(45, "n"), "term": .init(17, "t", [.command, .shift]), "chat": .init(8, "c", [.command, .shift]),

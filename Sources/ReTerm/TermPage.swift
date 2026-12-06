@@ -182,7 +182,10 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
             fontSize = CGFloat(n)
         }
         addSubview(title)
-        history.pick = { [weak self] id in self?.pick(id) }
+        history.pick = { [weak self] id in
+            guard let self, !Ties.picked(self, id) else { return }
+            self.pick(id)
+        }
         choices.pick = { [weak self] id in self?.useShell(id) }
         history.remove = { [weak self] id in self?.deleteSession(id) }
         addSubview(history)
@@ -708,6 +711,22 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
     }
 
     /// a session before, gone on with: its commands and answers here again, the shell where it was
+    override func open(_ id: String) { pick(id) }
+
+    /// what the terminal shows now, for the chat beside it (Monolith): its folder, the last commands and what
+    /// they answered, as plain text
+    var context: String {
+        let recent = blocks.suffix(3).compactMap { b -> String? in
+            guard let c = b.command else { return nil }
+            var out = b.html.isEmpty ? b.raw : b.html
+            for (pattern, with) in [("<[^>]+>", ""), ("\u{1B}\\[[0-9;?]*[A-Za-z]", ""), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&")] {
+                out = out.replacingOccurrences(of: pattern, with: with, options: .regularExpression)
+            }
+            return "$ " + c + "\n" + String(out.suffix(1500))
+        }
+        return "Folder: \(cwd)" + (recent.isEmpty ? "" : "\n\n" + recent.joined(separator: "\n\n"))
+    }
+
     private func pick(_ id: String) {
         guard let n = Double(id), let session = past.first(where: { ($0["id"] as? Double) == n }) else { return box.focus() }
         keepSession()

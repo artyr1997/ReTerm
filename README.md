@@ -30,6 +30,7 @@
 - **Sessions**: Every session kept, to go on with later, or deleted with ⇧⌘⌫.
 - **Full screen**: vim, htop, python, ssh and the like take the whole window, keys and all.
 - **AI chat**: Claude, ChatGPT, Gemini or DeepSeek beside the shell, through their own programs.
+- **Monolith**: with re: desk's Monolith (⌃⌥-), two ReTerm windows side by side become one: in the same mode the history beside the conversation, a session picked there opening beside it; a terminal and a chat, the chat sees the terminal (its folder, its last commands and what they answered) with each message.
 
 ## Part of re: space
 

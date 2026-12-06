@@ -119,7 +119,10 @@ final class ChatPage: ModePage {
         (talkScroll, talk) = Transcript.make()
         super.init(frame: frame)
         addSubview(title)
-        history.pick = { [weak self] id in self?.show(Double(id) ?? 0) }
+        history.pick = { [weak self] id in
+            guard let self, !Ties.picked(self, id) else { return }
+            self.show(Double(id) ?? 0)
+        }
         history.remove = { [weak self] id in self?.delete(Double(id) ?? 0) }
         choices.pick = { [weak self] id in self?.choose(id) }
         addSubview(history)
@@ -315,7 +318,9 @@ final class ChatPage: ModePage {
         refreshChoices()
         keep()
         // gemini and DeepSeek keep no session here: the conversation so far goes with the message
-        let prompt = provider == "gemini" || provider == "deepseek" ? withHistory(conversation, text) : text
+        var prompt = provider == "gemini" || provider == "deepseek" ? withHistory(conversation, text) : text
+        // a terminal beside it (Monolith): what it shows goes with the message
+        if let seen = Ties.terminal(beside: self) { prompt = "The terminal beside this chat shows:\n\n" + seen + "\n\n---\n\n" + prompt }
         run(reply.id, provider: provider, prompt: prompt, session: conversation.sessions[provider])
     }
 
@@ -498,6 +503,8 @@ final class ChatPage: ModePage {
         render(stick: true)
         box.focus()
     }
+
+    override func open(_ id: String) { show(Double(id) ?? 0) }
 
     private func show(_ id: Double) {
         guard id != shownId else { return }

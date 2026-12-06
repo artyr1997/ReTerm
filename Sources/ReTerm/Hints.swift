@@ -103,6 +103,8 @@ enum Hints {
 
     private static func hint(for v: NSView) -> Hint? {
         if let b = v as? SideButton {
+            // joined to another window (Monolith): not shown, nothing to say
+            if Monolith.joined(b.window) { return nil }
             let words = b.title ?? HintWords.all[b.key ?? b.word] ?? ""
             return Hint(name: b.shown, words: words)
         }
