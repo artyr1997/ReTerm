@@ -63,25 +63,36 @@ enum Hints {
         if let s = v as? HintShaped { return s.hintRect }
         // a side button: all of it, as its frame when chosen
         if v is SideButton { return v.bounds }
-        var text: NSAttributedString?
-        var align = NSTextAlignment.center
         if let f = v as? NSTextField {
-            text = f.attributedStringValue.length > 0 ? f.attributedStringValue
+            let text = f.attributedStringValue.length > 0 ? f.attributedStringValue
                 : f.placeholderAttributedString ?? f.placeholderString.map { NSAttributedString(string: $0, attributes: [.font: f.font ?? Fonts.words(16)]) }
-            align = f.alignment
-        } else if let w = v as? WordButton {
-            text = NSAttributedString(string: w.word, attributes: [.font: w.font])
-        }
-        if let text, text.length > 0 {
-            let size = text.size()
-            let w = min(ceil(size.width) + 4, v.bounds.width), h = min(ceil(size.height), v.bounds.height)
-            let x: CGFloat
-            switch align {
-            case .left, .natural: x = v.bounds.minX + 2
-            case .right: x = v.bounds.maxX - w - 2
-            default: x = v.bounds.midX - w / 2
+            if let text, text.length > 0 {
+                let font = text.attribute(.font, at: 0, effectiveRange: nil) as? NSFont ?? f.font ?? Fonts.words(16)
+                let kern = text.attribute(.kern, at: text.length - 1, effectiveRange: nil) as? CGFloat ?? 0
+                let area = f.cell?.drawingRect(forBounds: f.bounds) ?? f.bounds
+                let w = min(ceil(text.size().width - kern), area.width)
+                let x: CGFloat
+                switch f.alignment {
+                case .left, .natural: x = area.minX + 2
+                case .right: x = area.maxX - w - 2
+                default: x = area.midX - w / 2
+                }
+                // the line's top, its baseline under it, the capitals over that: framed evenly round those
+                let base = font.ascender
+                let cap = font.capHeight
+                let r: NSRect
+                if f.isFlipped {
+                    r = NSRect(x: x, y: area.minY + base - cap - 1, width: w, height: cap + 2)
+                } else {
+                    r = NSRect(x: x, y: area.maxY - base - 1, width: w, height: cap + 2)
+                }
+                return r
             }
-            return NSRect(x: x, y: v.bounds.midY - h / 2, width: w, height: h)
+        } else if let b = v as? WordButton, !b.word.isEmpty {
+            let text = NSAttributedString(string: b.word, attributes: [.font: b.font])
+            let size = text.size()
+            let w = min(ceil(size.width), b.bounds.width), h = b.font.capHeight + 2
+            return NSRect(x: b.bounds.midX - w / 2, y: b.bounds.midY - h / 2, width: w, height: h)
         }
         return v.bounds
     }
@@ -125,8 +136,10 @@ enum Hints {
         func fade(_ v: NSView) {
             for s in v.subviews where !s.isHidden {
                 let id = ObjectIdentifier(s)
-                if targetIDs.contains(id) || s is NSVisualEffectView { continue }
+                if targetIDs.contains(id) { continue }
+                // (what holds a target, the glass too, is gone into; the glass itself stays)
                 if holding.contains(id) { fade(s); continue }
+                if s is NSVisualEffectView { continue }
                 faded.append((s, s.alphaValue))
             }
         }
