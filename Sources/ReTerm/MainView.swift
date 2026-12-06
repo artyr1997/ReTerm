@@ -189,7 +189,6 @@ final class MainView: Flipped {
         fullButton.action = { [weak self] in self?.toggleFull() }
         fullButton.title = "The whole window (⌘⇧F)"
         [termButton, novaButton, chatButton, fullButton].forEach(addSubview)
-        Hints.mark(marks, "Focus", "The diamond: this window has the focus. P: pinned to its place (⌃⌥P).")
         addSubview(strip)
         addSubview(marks)
     }

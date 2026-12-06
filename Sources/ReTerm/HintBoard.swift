@@ -37,6 +37,8 @@ final class HintBoard: NSView {
     static let arm: CGFloat = 7
     static let plusLine: CGFloat = 1.5
     static let pad = NSSize(width: 18, height: 14)
+    /// how much darker than a window's glass a card is (in the windows; on the desk, as a window)
+    static var shade: CGFloat = 0.5
 
     init(frame: NSRect, targets: [Target], nameFont: NSFont, wordsFont: NSFont) {
         self.targets = targets
@@ -346,7 +348,7 @@ final class HintCard: NSView {
         // darker than the window under it
         let shade = NSView(frame: glass.frame)
         shade.wantsLayer = true
-        shade.layer?.backgroundColor = NSColor(white: 0, alpha: 0.5).cgColor
+        shade.layer?.backgroundColor = NSColor(white: 0, alpha: HintBoard.shade).cgColor
         shade.autoresizingMask = [.width, .height]
         addSubview(shade)
         let ink = HintInk(frame: bounds)
