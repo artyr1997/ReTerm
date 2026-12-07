@@ -11,6 +11,8 @@ class ModePage: Flipped {
     var area: NSRect = .zero
     var list: CGFloat = 0
     var small = false
+    /// FULL: the conversation alone, nothing round it
+    var full = false
     /// the line to type, for a key typed anywhere
     var input: InputBox? { nil }
 
@@ -126,7 +128,9 @@ class ModePage: Flipped {
         // window's foot, on the line the bottom buttons' feet stand on (in a small window, near the bottom edge)
         let colTop = Spacing.innerTop(H) + 135
         choices.frame = Spacing.side(NSRect(x: Spacing.column(W) - 29, y: colTop, width: 58, height: max(0, H - 2 * colTop)), W)
-        choices.isHidden = small
+        choices.isHidden = small || full
+        title.isHidden = full
+        foot.isHidden = full
         let footY = small ? H - 34 : Spacing.footLine(H) - 12
         foot.frame = NSRect(x: W * 0.25, y: footY, width: W * 0.5, height: 24)
         modeName.attributedStringValue = attributed(t(modeWord), Fonts.buttons(12), NSColor(white: 1, alpha: 0.48), kern: 3.6, align: .center)
@@ -185,7 +189,7 @@ final class MainView: Flipped {
         chatButton.action = { [weak self] in self?.show("chat") }
         chatButton.title = "LLM (⌘⇧C)"
         fullButton.action = { [weak self] in self?.toggleFull() }
-        fullButton.title = "The history away, the conversation alone (⌘⇧F)"
+        fullButton.title = "The conversation alone (⌘⇧F, Esc back)"
         [termButton, novaButton, chatButton, fullButton].forEach(addSubview)
         addSubview(strip)
         addSubview(marks)
@@ -233,7 +237,7 @@ final class MainView: Flipped {
         super.layout()
         let W = bounds.width, H = bounds.height
         let small = W < 760 || H < 560
-        // FULL: the history gone, the conversation alone between the side buttons (they and its pieces stay)
+        // FULL: the conversation alone, no history, side buttons, choices, title or foot
         // a small window: the conversation alone, no history
         let list: CGFloat = full || small ? 0 : min(300, max(190, W * 0.24))
         let area: NSRect
@@ -251,6 +255,7 @@ final class MainView: Flipped {
             p.area = area
             p.list = list
             p.small = small
+            p.full = full
             p.frame = bounds
             p.needsLayout = true
         }
@@ -260,7 +265,8 @@ final class MainView: Flipped {
             b.top = true
             let left = c == .topLeft || c == .bottomLeft
             b.frame = Spacing.button(width: SideButton.width, height: h, left: left, top: c == .topLeft || c == .topRight, W, H)
-            b.isHidden = small
+            // FULL: none (Esc or ⌘⇧F bring them back)
+            b.isHidden = small || full
         }
         strip.frame = NSRect(x: 0, y: 0, width: W, height: 28)
         marks.frame = NSRect(x: 14, y: 14, width: 13, height: 40)
@@ -286,6 +292,8 @@ final class MainView: Flipped {
             window?.close()
             return true
         }
+        // FULL: Esc brings the rest back (in the shell itself Esc is the shell's)
+        if full, e.keyCode == 53, mods.isEmpty, !(window?.firstResponder is TerminalScreen) { toggleFull(); return true }
         if let page, page.key(e) { return true }
         // typing anywhere goes to the line
         if mods.subtracting(.shift).isEmpty, let input = page?.input, !(window?.firstResponder is NSTextView),
