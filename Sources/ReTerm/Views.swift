@@ -36,8 +36,6 @@ final class SideButton: NSView {
         self.key = key
         self.action = action
         super.init(frame: .zero)
-        // joined to another window (Monolith): no side buttons, drawn or clicked
-        NotificationCenter.default.addObserver(self, selector: #selector(monolithChanged), name: Monolith.changed, object: nil)
         NotificationCenter.default.addObserver(forName: Words.changed, object: nil, queue: .main) { [weak self] _ in
             self?.needsDisplay = true
             self?.invalidateIntrinsicContentSize()
@@ -70,15 +68,7 @@ final class SideButton: NSView {
         NSSize(width: Self.width, height: padTop + CGFloat(shown.count) * Self.advance)
     }
 
-    @objc private func monolithChanged() {
-        needsDisplay = true
-        window?.invalidateCursorRects(for: self)
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? { Monolith.joined(window) ? nil : super.hitTest(point) }
-
     override func draw(_ dirtyRect: NSRect) {
-        if Monolith.joined(window) { return }
         let attrs: [NSAttributedString.Key: Any] = [
             .font: Fonts.side(Self.size),
             // the ink, a little faint until pointed at
@@ -106,7 +96,7 @@ final class SideButton: NSView {
 
     override func mouseEntered(with event: NSEvent) { hover = true }
     override func mouseExited(with event: NSEvent) { hover = false }
-    override func resetCursorRects() { if !Monolith.joined(window) { addCursorRect(bounds, cursor: .pointingHand) } }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
     override func mouseDown(with event: NSEvent) {}
     /// a right click: its word typed anew (four characters, any language)
     override func rightMouseDown(with event: NSEvent) { Words.rename(self) }

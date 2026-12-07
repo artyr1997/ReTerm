@@ -44,8 +44,6 @@ class ModePage: Flipped {
     var historyList: HistoryList? { nil }
     /// NOVA (⌘K): a new conversation
     func nova() {}
-    /// one of the history opened here (Monolith: picked in the history beside)
-    func open(_ id: String) {}
 
     /// the mode's choices (TERM: the shell, CHAT: the program) down the left column, the chosen one's name
     /// at the window's foot
@@ -128,7 +126,7 @@ class ModePage: Flipped {
         // window's foot, on the line the bottom buttons' feet stand on (in a small window, near the bottom edge)
         let colTop = Spacing.innerTop(H) + 135
         choices.frame = Spacing.side(NSRect(x: Spacing.column(W) - 29, y: colTop, width: 58, height: max(0, H - 2 * colTop)), W)
-        choices.isHidden = small || (main?.joined ?? false)
+        choices.isHidden = small
         let footY = small ? H - 34 : Spacing.footLine(H) - 12
         foot.frame = NSRect(x: W * 0.25, y: footY, width: W * 0.5, height: 24)
         modeName.attributedStringValue = attributed(t(modeWord), Fonts.buttons(12), NSColor(white: 1, alpha: 0.48), kern: 3.6, align: .center)
@@ -167,14 +165,6 @@ final class MainView: Flipped {
     private(set) var mode = "term"
     private(set) var full = false
     var pinned = false { didSet { marks.pinned = pinned } }
-    /// joined to another window (Monolith): no side buttons, no choices; the history or the conversation alone
-    var joined = false {
-        didSet {
-            guard joined != oldValue else { return }
-            needsLayout = true
-            for p in [term, chat] { p.needsLayout = true }
-        }
-    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -214,7 +204,6 @@ final class MainView: Flipped {
         termButton.chosen = m == "term"
         chatButton.chosen = m == "chat"
         keep()
-        Ties.switched(self)
     }
 
     func toggleFull() {
@@ -246,10 +235,7 @@ final class MainView: Flipped {
         let small = W < 760 || H < 560
         // FULL: the history gone, the conversation alone between the side buttons (they and its pieces stay)
         // a small window: the conversation alone, no history
-        // joined (Monolith): the history alone, or the conversation alone
-        let role = Ties.role(of: self)
-        var list: CGFloat = full || small || role == .talk || role == .together ? 0 : min(300, max(190, W * 0.24))
-        if role == .history { list = 0 }
+        let list: CGFloat = full || small ? 0 : min(300, max(190, W * 0.24))
         let area: NSRect
         if small && !full {
             area = NSRect(x: 36, y: 48, width: max(0, W - 36 - 24), height: max(0, H - 48 - 44))
@@ -261,7 +247,6 @@ final class MainView: Flipped {
             let top = Spacing.innerTop(H)
             area = NSRect(x: side, y: top, width: max(0, W - side * 2), height: max(0, H - top * 2))
         }
-        if role == .history { list = area.width + (small ? 12 : 40) }
         for p in [term, chat] {
             p.area = area
             p.list = list

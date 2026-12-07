@@ -53,7 +53,6 @@ final class TermWindow: NSWindow {
 
     /// a window asked to close fades out first, then goes (ReDesk draws the closing under it); its shell with it
     override func close() {
-        Monolith.forget(self)
         main.leave()
         if closing || !isVisible || alphaValue < 0.01 {
             main.end()
@@ -228,7 +227,6 @@ enum Desk {
                 if near(f.minX, number("x")) && near(top - f.maxY, number("y")) && near(f.width, number("w")) && near(f.height, number("h")) {
                     w.main.pinned = number("pinned") == 1
                     w.root.shared = number("shared") == 1
-                    Monolith.told(w, info, among: windows)
                 }
             }
         }
