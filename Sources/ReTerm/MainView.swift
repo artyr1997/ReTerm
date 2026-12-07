@@ -13,6 +13,8 @@ class ModePage: Flipped {
     var small = false
     /// FULL: the conversation alone, nothing round it
     var bare = false
+    /// a program running in it, its keys its own (Esc too)
+    var busy: Bool { false }
     /// the line to type, for a key typed anywhere
     var input: InputBox? { nil }
 
@@ -292,8 +294,8 @@ final class MainView: Flipped {
             window?.close()
             return true
         }
-        // FULL: Esc brings the rest back (in the shell itself Esc is the shell's)
-        if full, e.keyCode == 53, mods.isEmpty, !(window?.firstResponder is TerminalScreen) { toggleFull(); return true }
+        // FULL: Esc brings the rest back (while a program runs in the shell, Esc is the program's)
+        if full, e.keyCode == 53, mods.isEmpty, !(page?.busy ?? false) { toggleFull(); return true }
         if let page, page.key(e) { return true }
         // typing anywhere goes to the line
         if mods.subtracting(.shift).isEmpty, let input = page?.input, !(window?.firstResponder is NSTextView),

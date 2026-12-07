@@ -79,6 +79,7 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
     private enum Mode { case starting, chat, plain }
     private var mode = Mode.starting
     private var running = false
+    override var busy: Bool { running }
     private var full = false
     /// the whole column taken by a program reading key by key (python…), not by one of its own screen
     private var interactive = false
