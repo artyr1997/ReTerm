@@ -12,7 +12,7 @@ class ModePage: Flipped {
     var list: CGFloat = 0
     var small = false
     /// FULL: the conversation alone, nothing round it
-    var full = false
+    var bare = false
     /// the line to type, for a key typed anywhere
     var input: InputBox? { nil }
 
@@ -128,9 +128,9 @@ class ModePage: Flipped {
         // window's foot, on the line the bottom buttons' feet stand on (in a small window, near the bottom edge)
         let colTop = Spacing.innerTop(H) + 135
         choices.frame = Spacing.side(NSRect(x: Spacing.column(W) - 29, y: colTop, width: 58, height: max(0, H - 2 * colTop)), W)
-        choices.isHidden = small || full
-        title.isHidden = full
-        foot.isHidden = full
+        choices.isHidden = small || bare
+        title.isHidden = bare
+        foot.isHidden = bare
         let footY = small ? H - 34 : Spacing.footLine(H) - 12
         foot.frame = NSRect(x: W * 0.25, y: footY, width: W * 0.5, height: 24)
         modeName.attributedStringValue = attributed(t(modeWord), Fonts.buttons(12), NSColor(white: 1, alpha: 0.48), kern: 3.6, align: .center)
@@ -255,7 +255,7 @@ final class MainView: Flipped {
             p.area = area
             p.list = list
             p.small = small
-            p.full = full
+            p.bare = full
             p.frame = bounds
             p.needsLayout = true
         }
