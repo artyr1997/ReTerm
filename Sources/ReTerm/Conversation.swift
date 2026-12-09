@@ -429,9 +429,138 @@ func said(_ a: NSMutableAttributedString) -> NSMutableAttributedString {
     return a
 }
 
+/// A column of dashes, the one marked long and strong, each easing to its length; a click picks one. Many:
+/// at most half the column is shown, the dashes beyond it fading out at its ends as a text's lines do, the
+/// shown part gliding to keep the one marked in its middle (the wheel moves it too).
+class DashColumn: Flipped, HintShaped {
+    /// the dashes' words, for the pointer
+    var words: [String] = [] { didSet { relaid() } }
+    var marked: Int? { didSet { if marked != oldValue { follow = true; ease() } } }
+    var pick: ((Int) -> Void)?
+    private var hover: Int? { didSet { if hover != oldValue { ease() } } }
+    private var widths: [CGFloat] = []
+    private var easing: Timer?
+    private static let step: CGFloat = 16
+    private static let fade: CGFloat = 28
+    /// how far down the dashes the shown part is, and whether it keeps to the one marked
+    private var offset: CGFloat = 0
+    private var follow = true
+
+    private var count: Int { words.count }
+    private var full: CGFloat { CGFloat(count) * Self.step }
+    /// the part shown: all of them, or half the column
+    private var shownPart: NSRect {
+        let h = min(full, bounds.height * 0.5)
+        return NSRect(x: 0, y: (bounds.height - h) / 2, width: bounds.width, height: h)
+    }
+    private var most: CGFloat { max(0, full - shownPart.height) }
+    private var goal: CGFloat {
+        guard follow, let m = marked else { return min(max(0, offset), most) }
+        return min(max(0, CGFloat(m) * Self.step + Self.step / 2 - shownPart.height / 2), most)
+    }
+    private func rect(_ i: Int) -> NSRect {
+        NSRect(x: bounds.midX - 22, y: shownPart.minY + CGFloat(i) * Self.step - offset, width: 44, height: Self.step)
+    }
+    private func target(_ i: Int) -> CGFloat { i == marked ? 20 : hover == i ? 14 : 10 }
+
+    var hintRect: NSRect {
+        guard count > 0 else { return .zero }
+        return NSRect(x: bounds.midX - 14, y: shownPart.minY, width: 28, height: shownPart.height)
+    }
+
+    override func layout() {
+        super.layout()
+        offset = goal
+        relaid()
+    }
+
+    private func relaid() {
+        if widths.count != count { widths = (0..<count).map(target) }
+        offset = min(offset, most)
+        tips()
+        ease()
+    }
+
+    private func tips() {
+        removeAllToolTips()
+        for i in 0..<count where shownPart.contains(NSPoint(x: bounds.midX, y: rect(i).midY)) {
+            addToolTip(rect(i).intersection(shownPart), owner: words[i] as NSString, userData: nil)
+        }
+        window?.invalidateCursorRects(for: self)
+        needsDisplay = true
+    }
+
+    /// the dashes ease to their lengths, the shown part to the one marked
+    private func ease() {
+        if widths.count != count { widths = (0..<count).map(target) }
+        guard easing == nil else { return }
+        let t = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] timer in
+            guard let self else { return timer.invalidate() }
+            var done = true
+            for i in self.widths.indices {
+                let goal = self.target(i), d = goal - self.widths[i]
+                if abs(d) < 0.3 { self.widths[i] = goal } else { self.widths[i] += d * 0.18; done = false }
+            }
+            let d = self.goal - self.offset
+            if abs(d) < 0.3 { if self.offset != self.goal { self.offset = self.goal; self.tips() } } else { self.offset += d * 0.15; done = false }
+            self.needsDisplay = true
+            if done { timer.invalidate(); self.easing = nil; self.tips() }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        easing = t
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let w0 = shownPart
+        for i in 0..<count {
+            let y = rect(i).midY
+            guard y > w0.minY - 1, y < w0.maxY + 1 else { continue }
+            // fading out towards the ends of the part shown, where there are more beyond
+            var k: CGFloat = 1
+            if offset > 0.5 { k = min(k, (y - w0.minY) / Self.fade) }
+            if offset < most - 0.5 { k = min(k, (w0.maxY - y) / Self.fade) }
+            k = max(0, min(1, k))
+            let w = i < widths.count ? widths[i] : target(i)
+            let alpha: CGFloat = (i == marked ? 0.5 : hover == i ? 0.4 : 0.25) * k
+            NSColor(white: 1, alpha: alpha).setFill()
+            NSBezierPath(roundedRect: NSRect(x: bounds.midX - w / 2, y: y - 1, width: w, height: 2), xRadius: 1, yRadius: 1).fill()
+        }
+    }
+
+    private func index(_ e: NSEvent) -> Int? {
+        let p = convert(e.locationInWindow, from: nil)
+        guard shownPart.contains(p) else { return nil }
+        return (0..<count).first { rect($0).contains(p) }
+    }
+
+    /// the wheel over it moves the part shown (till another is marked)
+    override func scrollWheel(with event: NSEvent) {
+        guard most > 0 else { return super.scrollWheel(with: event) }
+        follow = false
+        offset = min(max(0, offset - event.scrollingDeltaY), most)
+        tips()
+    }
+
+    override func updateTrackingAreas() {
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+    override func mouseMoved(with event: NSEvent) { hover = index(event) }
+    override func mouseExited(with event: NSEvent) { hover = nil }
+    override func resetCursorRects() {
+        for i in 0..<count {
+            let r = rect(i).intersection(shownPart)
+            if !r.isEmpty { addCursorRect(r, cursor: .pointingHand) }
+        }
+    }
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) { if let i = index(event) { pick?(i) } }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 /// The conversation's turns down the right column, as the choices down the left: a dash for each command or
-/// question said, the one in sight long and strong. A click scrolls the conversation to it.
-final class TurnDashes: Flipped, HintShaped {
+/// question said, the one in sight long and strong. A click glides the conversation to it.
+final class TurnDashes: DashColumn {
     weak var transcript: Transcript? {
         didSet {
             if let old = oldValue?.enclosingScrollView?.contentView { NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: old) }
@@ -442,38 +571,23 @@ final class TurnDashes: Flipped, HintShaped {
     }
     /// where each said piece starts in the conversation (its y)
     private var tops: [CGFloat] = []
-    private var words: [String] = []
-    private var inSight: Int? { didSet { if inSight != oldValue { grow() } } }
-    /// each dash's width as it eases to what it should be
-    private var widths: [CGFloat] = []
-    private var growTimer: Timer?
+    /// the one clicked, and where that left the conversation: it stays the one shown till scrolled elsewhere
+    /// (the last ones can't come up to the top, there being nothing under them)
+    private var picked: (index: Int, y: CGFloat)?
+    /// the conversation gliding to the one clicked
+    private var glide: Timer?
 
-    private func target(_ i: Int) -> CGFloat { i == inSight ? 20 : hover == i ? 14 : 10 }
-
-    /// the dashes ease to their widths (the one in sight growing, the one before shrinking)
-    private func grow() {
-        if widths.count != tops.count { widths = tops.indices.map(target); needsDisplay = true; return }
-        guard growTimer == nil else { return }
-        let t = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] timer in
-            guard let self else { return timer.invalidate() }
-            var done = true
-            for i in self.widths.indices {
-                let goal = self.target(i), d = goal - self.widths[i]
-                if abs(d) < 0.3 { self.widths[i] = goal } else { self.widths[i] += d * 0.18; done = false }
-            }
-            self.needsDisplay = true
-            if done { timer.invalidate(); self.growTimer = nil }
-        }
-        RunLoop.main.add(t, forMode: .common)
-        growTimer = t
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        pick = { [weak self] i in self?.go(i) }
     }
-    private var hover: Int? { didSet { if hover != oldValue { grow() } } }
-    private static let most: CGFloat = 16
+
+    required init?(coder: NSCoder) { fatalError() }
 
     /// the transcript changed: the turns read anew
     func refresh() {
         guard let t = transcript, let storage = t.textStorage, let layout = t.layoutManager, let container = t.textContainer else {
-            tops = []; words = []; needsDisplay = true; return
+            tops = []; words = []; return
         }
         layout.ensureLayout(for: container)
         var ys: [CGFloat] = [], ws: [String] = []
@@ -485,19 +599,9 @@ final class TurnDashes: Flipped, HintShaped {
             ws.append(String(storage.attributedSubstring(from: r).string.prefix(60)))
         }
         tops = ys
-        words = ws
-        if widths.count != tops.count { widths = tops.indices.map(target) }
+        if ws != words { words = ws }
         scrolled()
-        window?.invalidateCursorRects(for: self)
-        removeAllToolTips()
-        for i in tops.indices { addToolTip(rect(i), owner: words[i] as NSString, userData: nil) }
     }
-
-    /// the one clicked, and where that left the conversation: it stays the one shown till scrolled elsewhere
-    /// (the last ones can't come up to the top, there being nothing under them)
-    private var picked: (index: Int, y: CGFloat)?
-    /// the conversation gliding to the one clicked
-    private var glide: Timer?
 
     @objc private func scrolled() {
         guard let clip = transcript?.enclosingScrollView?.contentView, let t = transcript else { return }
@@ -515,50 +619,17 @@ final class TurnDashes: Flipped, HintShaped {
                 now = tops.lastIndex { $0 <= seen.minY + 40 } ?? (tops.isEmpty ? nil : 0)
             }
         }
-        if now != inSight { inSight = now; needsDisplay = true }
+        marked = now
     }
 
-    private var step: CGFloat { tops.isEmpty ? Self.most : min(Self.most, bounds.height / CGFloat(tops.count)) }
-    private var top: CGFloat { max(0, (bounds.height - CGFloat(tops.count) * step) / 2) }
-    private func rect(_ i: Int) -> NSRect { NSRect(x: bounds.midX - 22, y: top + CGFloat(i) * step, width: 44, height: step) }
-
-    var hintRect: NSRect {
-        guard !tops.isEmpty else { return .zero }
-        return NSRect(x: bounds.midX - 14, y: top, width: 28, height: CGFloat(tops.count) * step)
-    }
-
-    private func index(_ p: NSPoint) -> Int? { tops.indices.first { rect($0).contains(p) } }
-
-    override func draw(_ dirtyRect: NSRect) {
-        let thin = step < 6
-        for i in tops.indices {
-            let y = top + CGFloat(i) * step + step / 2
-            let on = i == inSight
-            let w: CGFloat = i < widths.count ? widths[i] : target(i)
-            let alpha: CGFloat = on ? 0.5 : hover == i ? 0.4 : 0.25
-            let h: CGFloat = thin ? 1 : 2
-            NSColor(white: 1, alpha: alpha).setFill()
-            NSBezierPath(roundedRect: NSRect(x: bounds.midX - w / 2, y: y - h / 2, width: w, height: h), xRadius: h / 2, yRadius: h / 2).fill()
-        }
-    }
-
-    override func updateTrackingAreas() {
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
-    }
-    override func mouseMoved(with event: NSEvent) { hover = index(convert(event.locationInWindow, from: nil)) }
-    override func mouseExited(with event: NSEvent) { hover = nil }
-    override func resetCursorRects() { for i in tops.indices { addCursorRect(rect(i), cursor: .pointingHand) } }
-    override func mouseDown(with event: NSEvent) {}
-    override func mouseUp(with event: NSEvent) {
-        guard let i = index(convert(event.locationInWindow, from: nil)), let scroll = transcript?.enclosingScrollView,
-              let t = transcript else { return }
-        // the turn a little below the top of what is seen
+    /// to a turn, gliding, slow at both ends
+    private func go(_ i: Int) {
+        guard let t = transcript, let scroll = t.enclosingScrollView, i < tops.count else { return }
+        let clip = scroll.contentView
         let y = max(0, min(tops[i] - 24, t.frame.height - scroll.contentSize.height))
         picked = (i, y)
-        // gliding there, slow at both ends
+        marked = i
         glide?.invalidate()
-        let clip = scroll.contentView
         let from = clip.bounds.minY
         let start = CACurrentMediaTime(), length = 0.45
         let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] timer in
@@ -576,6 +647,5 @@ final class TurnDashes: Flipped, HintShaped {
         }
         RunLoop.main.add(timer, forMode: .common)
         glide = timer
-        scrolled()
     }
 }
