@@ -469,12 +469,26 @@ final class TurnDashes: Flipped, HintShaped {
         for i in tops.indices { addToolTip(rect(i), owner: words[i] as NSString, userData: nil) }
     }
 
+    /// the one clicked, and where that left the conversation: it stays the one shown till scrolled elsewhere
+    /// (the last ones can't come up to the top, there being nothing under them)
+    private var picked: (index: Int, y: CGFloat)?
+
     @objc private func scrolled() {
-        guard let clip = transcript?.enclosingScrollView?.contentView else { return }
+        guard let clip = transcript?.enclosingScrollView?.contentView, let t = transcript else { return }
         let seen = clip.bounds
-        // the last one said at or above the middle of what is seen
-        let mid = seen.minY + seen.height * 0.5
-        let now = tops.lastIndex { $0 <= mid } ?? (tops.isEmpty ? nil : 0)
+        var now: Int?
+        if let p = picked, p.index < tops.count, abs(seen.minY - p.y) < 2 {
+            now = p.index
+        } else {
+            picked = nil
+            if seen.maxY >= t.frame.height - 2 {
+                // at the bottom: the last one said
+                now = tops.indices.last
+            } else {
+                // else the last one said at or above the top of what is seen
+                now = tops.lastIndex { $0 <= seen.minY + 40 } ?? (tops.isEmpty ? nil : 0)
+            }
+        }
         if now != inSight { inSight = now; needsDisplay = true }
     }
 
@@ -515,9 +529,11 @@ final class TurnDashes: Flipped, HintShaped {
               let t = transcript else { return }
         // the turn a little below the top of what is seen
         let y = max(0, min(tops[i] - 24, t.frame.height - scroll.contentSize.height))
+        picked = (i, y)
         scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
         scroll.reflectScrolledClipView(scroll.contentView)
         (scroll as? FadeScroll)?.update()
+        picked = (i, scroll.contentView.bounds.minY)
         scrolled()
     }
 }
