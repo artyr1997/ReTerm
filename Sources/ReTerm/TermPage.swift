@@ -63,6 +63,7 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
     override var modeWord: String { "TERM" }
     override func nova() { newSession() }
     override var historyList: HistoryList? { history }
+    override var transcript: Transcript? { talk }
     private let talkScroll: FadeScroll
     private let talk: Transcript
     private let box = InputBox()
@@ -108,9 +109,9 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
 
     // the shells to choose from: the first of each one's places found is the one run
     private static let shells: [(id: String, name: String, paths: [String], hint: String)] = [
-        ("zsh", "ZSH", ["/bin/zsh", "/opt/homebrew/bin/zsh", "/usr/local/bin/zsh"], ""),
-        ("bash", "BASH", ["/opt/homebrew/bin/bash", "/usr/local/bin/bash", "/bin/bash"], "brew install bash"),
-        ("fish", "FISH", ["/opt/homebrew/bin/fish", "/usr/local/bin/fish", "/usr/bin/fish"], "brew install fish"),
+        ("zsh", "zsh", ["/bin/zsh", "/opt/homebrew/bin/zsh", "/usr/local/bin/zsh"], ""),
+        ("bash", "bash", ["/opt/homebrew/bin/bash", "/usr/local/bin/bash", "/bin/bash"], "brew install bash"),
+        ("fish", "fish", ["/opt/homebrew/bin/fish", "/usr/local/bin/fish", "/usr/bin/fish"], "brew install fish"),
     ]
     private static func path(of shell: String) -> String? {
         shells.first { $0.id == shell }?.paths.first { FileManager.default.isExecutableFile(atPath: $0) }
@@ -602,8 +603,8 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
         let small = Fonts.words(fontSize * 0.85)
         for (n, b) in blocks.enumerated() {
             if let command = b.command {
-                let p = paragraph(plain(command), font: Fonts.words(fontSize), color: Ink.text.withAlphaComponent(b.status == nil && running && n == blocks.count - 1 ? 0.45 : 0.8),
-                                  align: .right, lineHeight: 1.25, before: out.isEmpty ? 0 : 18, indentLeft: width * 0.2)
+                let p = ReTerm.said(paragraph(plain(command), font: Fonts.words(fontSize), color: Ink.text.withAlphaComponent(b.status == nil && running && n == blocks.count - 1 ? 0.45 : 0.8),
+                                  align: .right, lineHeight: 1.25, before: out.isEmpty ? 0 : 18, indentLeft: width * 0.2))
                 out.append(p)
             }
             if b.live != nil || !b.html.isEmpty {

@@ -409,7 +409,7 @@ func veil() -> NSVisualEffectView {
 /// One choice of a mode's (TERM's shell, CHAT's program), as a dash on the left column.
 struct Choice {
     let id: String
-    /// as written at the window's foot: ZSH, CLAUDE…
+    /// as written at the window's foot: zsh, Claude…
     let name: String
     /// installed: if not, a faint dash, and how to install it said at the foot
     let ready: Bool
@@ -417,7 +417,7 @@ struct Choice {
 }
 
 /// The choices down the left column as ReSurf's tabs (and ReDesk's wallpapers): a dash each, the chosen one
-/// long and strong, the others short and faint; the pointer over one names it at the foot.
+/// long and strong, the others short and faint; the foot names the chosen one (pointing at one names nothing).
 final class ChoiceDashes: Flipped, HintShaped {
     var items: [Choice] = [] { didSet { needsDisplay = true } }
     var chosen = "" { didSet { needsDisplay = true } }

@@ -52,11 +52,14 @@ class ModePage: Flipped {
     /// the mode's choices (TERM: the shell, CHAT: the program) down the left column, the chosen one's name
     /// at the window's foot
     let choices = ChoiceDashes()
+    /// what was said, down the right column: a dash each, a click goes back to it
+    let turns = TurnDashes()
+    /// the conversation the turns are read from
+    var transcript: Transcript? { nil }
     let foot = NSTextField(labelWithString: "")
     /// what the foot says a moment instead (how to install one not installed)
     private var flash: String?
     private var flashTimer: Timer?
-    private var hovered: Choice?
     /// after the chosen one's name at the foot (CHAT: ⋯ while an answer comes)
     var footStatus: String { "" }
 
@@ -82,8 +85,6 @@ class ModePage: Flipped {
         let text: String
         if let flash {
             text = flash
-        } else if let h = hovered {
-            text = h.ready ? h.name : (h.hint.isEmpty ? "\(h.name) · not installed" : "\(h.name) · not installed: \(h.hint)")
         } else if let c = choices.items.first(where: { $0.id == choices.chosen }) {
             text = c.name + footStatus
         } else {
@@ -99,11 +100,8 @@ class ModePage: Flipped {
         addSubview(modeName)
         addSubview(search)
         foot.lineBreakMode = .byTruncatingTail
-        choices.onHover = { [weak self] c in
-            self?.hovered = c
-            self?.drawFoot()
-        }
         addSubview(choices)
+        addSubview(turns)
         addSubview(foot)
     }
 
@@ -125,12 +123,19 @@ class ModePage: Flipped {
         Hints.mark(choices, "\(modeWord.isEmpty ? "Choices" : modeWord)", "What talks here: a dash each, the chosen one longer. A click picks another.")
         Hints.mark(title, "Title", "The conversation shown.")
         Hints.mark(foot, "Chosen", "The one chosen, and how it is going.")
+        Hints.mark(turns, "Said", "A dash for each \(modeWord == "TERM" ? "command" : "question"), the one in sight longer. A click goes back to it.")
         let W = bounds.width, H = bounds.height
         // the choices on the left buttons' column, between TERM and CHAT (as ReSurf's tabs); the foot at the
         // window's foot, on the line the bottom buttons' feet stand on (in a small window, near the bottom edge)
         let colTop = Spacing.innerTop(H) + 135
         choices.frame = Spacing.side(NSRect(x: Spacing.column(W) - 29, y: colTop, width: 58, height: max(0, H - 2 * colTop)), W)
         choices.isHidden = small || bare
+        turns.frame = Spacing.side(NSRect(x: W - Spacing.column(W) - 29, y: colTop, width: 58, height: max(0, H - 2 * colTop)), W)
+        turns.isHidden = small || bare
+        if turns.transcript !== transcript {
+            turns.transcript = transcript
+            transcript?.onChange = { [weak self] in self?.turns.refresh() }
+        }
         title.isHidden = bare
         foot.isHidden = bare
         let footY = small ? H - 34 : Spacing.footLine(H) - 12

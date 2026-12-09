@@ -75,6 +75,7 @@ final class ChatPage: ModePage {
     override var modeWord: String { "CHAT" }
     override func nova() { fresh() }
     override var historyList: HistoryList? { history }
+    override var transcript: Transcript? { talk }
     private let talkScroll: FadeScroll
     private let talk: Transcript
     private let box = InputBox()
@@ -83,10 +84,10 @@ final class ChatPage: ModePage {
 
     /// the programs to talk through: the id kept, the name at the foot, the command looked for, how to install it
     private static let programs: [(id: String, name: String, command: String, hint: String)] = [
-        ("claude", "CLAUDE", "claude", "npm i -g @anthropic-ai/claude-code"),
-        ("codex", "CHATGPT", "codex", "npm i -g @openai/codex"),
-        ("gemini", "GEMINI", "gemini", "npm i -g @google/gemini-cli"),
-        ("deepseek", "DEEPSEEK", "ollama", "brew install ollama"),
+        ("claude", "Claude", "claude", "npm i -g @anthropic-ai/claude-code"),
+        ("codex", "ChatGPT", "codex", "npm i -g @openai/codex"),
+        ("gemini", "Gemini", "gemini", "npm i -g @google/gemini-cli"),
+        ("deepseek", "DeepSeek", "ollama", "brew install ollama"),
     ]
     /// DeepSeek's model, run by Ollama (fetched by it the first time)
     private static let deepseekModel = "deepseek-r1"
@@ -262,7 +263,7 @@ final class ChatPage: ModePage {
         var out: [NSAttributedString] = []
         for m in shownConversation?.messages ?? [] {
             if m.me {
-                out.append(paragraph(plain(m.text), font: Fonts.words(14), align: .right, lineHeight: 1.5, before: out.isEmpty ? 0 : 22, indentLeft: width * 0.2))
+                out.append(said(paragraph(plain(m.text), font: Fonts.words(14), align: .right, lineHeight: 1.5, before: out.isEmpty ? 0 : 22, indentLeft: width * 0.2)))
             } else {
                 let p = NSMutableParagraphStyle()
                 p.minimumLineHeight = 21

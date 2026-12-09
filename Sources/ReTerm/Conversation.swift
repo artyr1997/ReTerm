@@ -146,6 +146,8 @@ final class Transcript: NSTextView {
     /// the conversation's pieces (a message, an answer…), each one or more paragraphs
     private(set) var segments: [NSAttributedString] = []
     var onWidth: ((CGFloat) -> Void)?
+    /// its pieces changed (the turns down the right column read anew)
+    var onChange: (() -> Void)?
     private var lastWidth: CGFloat = 0
     /// the room under the last piece
     var bottomPad: CGFloat = 12
@@ -203,6 +205,7 @@ final class Transcript: NSTextView {
         setFrameSize(NSSize(width: frame.width, height: 0))
         needsDisplay = true
         (enclosingScrollView as? FadeScroll)?.update()
+        onChange?()
     }
 
     private var nearBottom: Bool {
@@ -339,7 +342,7 @@ final class InputBox: Flipped, NSTextViewDelegate {
     override func draw(_ dirtyRect: NSRect) {
         Ink.line.setFill()
         // the line under what is typed, 3pt
-        NSRect(x: 0, y: bounds.height - 3, width: bounds.width, height: 3).fill()
+        NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1).fill()
     }
 
     func textDidChange(_ notification: Notification) { changed() }
@@ -407,4 +410,113 @@ func paragraph(_ text: String, font: NSFont, color: NSColor = Ink.text, align: N
     p.tailIndent = -indentRight
     p.lineBreakMode = .byWordWrapping
     return NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: p])
+}
+
+// ── what was said, down the right column: a dash for each command or question ──
+
+extension NSAttributedString.Key {
+    /// a piece the user said (a command, a question): the right column's dashes are these
+    static let reSaid = NSAttributedString.Key("ReTerm.said")
+}
+
+/// a piece marked as said by the user
+func said(_ a: NSMutableAttributedString) -> NSMutableAttributedString {
+    a.addAttribute(.reSaid, value: true, range: NSRange(location: 0, length: a.length))
+    return a
+}
+
+/// The conversation's turns down the right column, as the choices down the left: a dash for each command or
+/// question said, the one in sight long and strong. A click scrolls the conversation to it.
+final class TurnDashes: Flipped, HintShaped {
+    weak var transcript: Transcript? {
+        didSet {
+            if let old = oldValue?.enclosingScrollView?.contentView { NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: old) }
+            guard let clip = transcript?.enclosingScrollView?.contentView else { return }
+            clip.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: clip)
+        }
+    }
+    /// where each said piece starts in the conversation (its y)
+    private var tops: [CGFloat] = []
+    private var words: [String] = []
+    private var inSight: Int?
+    private var hover: Int? { didSet { if hover != oldValue { needsDisplay = true } } }
+    private static let most: CGFloat = 16
+
+    /// the transcript changed: the turns read anew
+    func refresh() {
+        guard let t = transcript, let storage = t.textStorage, let layout = t.layoutManager, let container = t.textContainer else {
+            tops = []; words = []; needsDisplay = true; return
+        }
+        layout.ensureLayout(for: container)
+        var ys: [CGFloat] = [], ws: [String] = []
+        storage.enumerateAttribute(.reSaid, in: NSRange(location: 0, length: storage.length)) { v, r, _ in
+            guard v != nil, r.length > 0 else { return }
+            let glyphs = layout.glyphRange(forCharacterRange: NSRange(location: r.location, length: 1), actualCharacterRange: nil)
+            let rect = layout.boundingRect(forGlyphRange: glyphs, in: container)
+            ys.append(rect.minY + t.textContainerOrigin.y)
+            ws.append(String(storage.attributedSubstring(from: r).string.prefix(60)))
+        }
+        tops = ys
+        words = ws
+        scrolled()
+        window?.invalidateCursorRects(for: self)
+        removeAllToolTips()
+        for i in tops.indices { addToolTip(rect(i), owner: words[i] as NSString, userData: nil) }
+    }
+
+    @objc private func scrolled() {
+        guard let clip = transcript?.enclosingScrollView?.contentView else { return }
+        let seen = clip.bounds
+        // the last one said at or above the middle of what is seen
+        let mid = seen.minY + seen.height * 0.5
+        let now = tops.lastIndex { $0 <= mid } ?? (tops.isEmpty ? nil : 0)
+        if now != inSight { inSight = now; needsDisplay = true }
+    }
+
+    private var step: CGFloat { tops.isEmpty ? Self.most : min(Self.most, bounds.height / CGFloat(tops.count)) }
+    private var top: CGFloat { max(0, (bounds.height - CGFloat(tops.count) * step) / 2) }
+    private func rect(_ i: Int) -> NSRect { NSRect(x: bounds.midX - 22, y: top + CGFloat(i) * step, width: 44, height: step) }
+
+    var hintRect: NSRect {
+        guard !tops.isEmpty else { return .zero }
+        return NSRect(x: bounds.midX - 14, y: top, width: 28, height: CGFloat(tops.count) * step)
+    }
+
+    private func index(_ p: NSPoint) -> Int? { tops.indices.first { rect($0).contains(p) } }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let thin = step < 6
+        for i in tops.indices {
+            let y = top + CGFloat(i) * step + step / 2
+            let on = i == inSight
+            let w: CGFloat = on ? 20 : hover == i ? 14 : 10
+            let alpha: CGFloat = on ? 0.5 : hover == i ? 0.4 : 0.25
+            let h: CGFloat = thin ? 1 : 2
+            NSColor(white: 1, alpha: alpha).setFill()
+            NSBezierPath(roundedRect: NSRect(x: bounds.midX - w / 2, y: y - h / 2, width: w, height: h), xRadius: h / 2, yRadius: h / 2).fill()
+        }
+    }
+
+    override func updateTrackingAreas() {
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+    override func mouseMoved(with event: NSEvent) { hover = index(convert(event.locationInWindow, from: nil)) }
+    override func mouseExited(with event: NSEvent) { hover = nil }
+    override func resetCursorRects() { for i in tops.indices { addCursorRect(rect(i), cursor: .pointingHand) } }
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {
+        guard let i = index(convert(event.locationInWindow, from: nil)), let scroll = transcript?.enclosingScrollView,
+              let t = transcript else { return }
+        // the turn a little below the top of what is seen
+        let y = max(0, min(tops[i] - 24, t.frame.height - scroll.contentSize.height))
+        NSAnimationContext.runAnimationGroup { c in
+            c.duration = 0.3
+            c.allowsImplicitAnimation = true
+            scroll.contentView.animator().setBoundsOrigin(NSPoint(x: 0, y: y))
+        }
+        scroll.reflectScrolledClipView(scroll.contentView)
+        (scroll as? FadeScroll)?.update()
+    }
 }
