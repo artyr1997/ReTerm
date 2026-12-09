@@ -226,7 +226,11 @@ final class Transcript: NSTextView {
         segments = pieces
         let all = NSMutableAttributedString()
         for (i, p) in pieces.enumerated() {
-            if i > 0 { all.append(NSAttributedString(string: "\n", attributes: pieces[i - 1].length > 0 ? pieces[i - 1].attributes(at: pieces[i - 1].length - 1, effectiveRange: nil) : [:])) }
+            if i > 0 {
+                var a = pieces[i - 1].length > 0 ? pieces[i - 1].attributes(at: pieces[i - 1].length - 1, effectiveRange: nil) : [:]
+                a[.reSaid] = nil
+                all.append(NSAttributedString(string: "\n", attributes: a))
+            }
             all.append(p)
         }
         textStorage?.setAttributedString(all)
@@ -511,12 +515,9 @@ final class TurnDashes: Flipped, HintShaped {
               let t = transcript else { return }
         // the turn a little below the top of what is seen
         let y = max(0, min(tops[i] - 24, t.frame.height - scroll.contentSize.height))
-        NSAnimationContext.runAnimationGroup { c in
-            c.duration = 0.3
-            c.allowsImplicitAnimation = true
-            scroll.contentView.animator().setBoundsOrigin(NSPoint(x: 0, y: y))
-        }
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
         scroll.reflectScrolledClipView(scroll.contentView)
         (scroll as? FadeScroll)?.update()
+        scrolled()
     }
 }

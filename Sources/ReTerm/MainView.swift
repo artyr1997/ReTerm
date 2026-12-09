@@ -136,6 +136,8 @@ class ModePage: Flipped {
             turns.transcript = transcript
             transcript?.onChange = { [weak self] in self?.turns.refresh() }
         }
+        // the conversation's place may have changed with the window: where each turn stands, anew
+        DispatchQueue.main.async { [weak self] in self?.turns.refresh() }
         title.isHidden = bare
         foot.isHidden = bare
         let footY = small ? H - 34 : Spacing.footLine(H) - 12
