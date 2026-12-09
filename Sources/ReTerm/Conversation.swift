@@ -443,8 +443,31 @@ final class TurnDashes: Flipped, HintShaped {
     /// where each said piece starts in the conversation (its y)
     private var tops: [CGFloat] = []
     private var words: [String] = []
-    private var inSight: Int?
-    private var hover: Int? { didSet { if hover != oldValue { needsDisplay = true } } }
+    private var inSight: Int? { didSet { if inSight != oldValue { grow() } } }
+    /// each dash's width as it eases to what it should be
+    private var widths: [CGFloat] = []
+    private var growTimer: Timer?
+
+    private func target(_ i: Int) -> CGFloat { i == inSight ? 20 : hover == i ? 14 : 10 }
+
+    /// the dashes ease to their widths (the one in sight growing, the one before shrinking)
+    private func grow() {
+        if widths.count != tops.count { widths = tops.indices.map(target); needsDisplay = true; return }
+        guard growTimer == nil else { return }
+        let t = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] timer in
+            guard let self else { return timer.invalidate() }
+            var done = true
+            for i in self.widths.indices {
+                let goal = self.target(i), d = goal - self.widths[i]
+                if abs(d) < 0.3 { self.widths[i] = goal } else { self.widths[i] += d * 0.18; done = false }
+            }
+            self.needsDisplay = true
+            if done { timer.invalidate(); self.growTimer = nil }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        growTimer = t
+    }
+    private var hover: Int? { didSet { if hover != oldValue { grow() } } }
     private static let most: CGFloat = 16
 
     /// the transcript changed: the turns read anew
@@ -463,6 +486,7 @@ final class TurnDashes: Flipped, HintShaped {
         }
         tops = ys
         words = ws
+        if widths.count != tops.count { widths = tops.indices.map(target) }
         scrolled()
         window?.invalidateCursorRects(for: self)
         removeAllToolTips()
@@ -472,12 +496,14 @@ final class TurnDashes: Flipped, HintShaped {
     /// the one clicked, and where that left the conversation: it stays the one shown till scrolled elsewhere
     /// (the last ones can't come up to the top, there being nothing under them)
     private var picked: (index: Int, y: CGFloat)?
+    /// the conversation gliding to the one clicked
+    private var glide: Timer?
 
     @objc private func scrolled() {
         guard let clip = transcript?.enclosingScrollView?.contentView, let t = transcript else { return }
         let seen = clip.bounds
         var now: Int?
-        if let p = picked, p.index < tops.count, abs(seen.minY - p.y) < 2 {
+        if let p = picked, p.index < tops.count, glide != nil || abs(seen.minY - p.y) < 2 {
             now = p.index
         } else {
             picked = nil
@@ -508,7 +534,7 @@ final class TurnDashes: Flipped, HintShaped {
         for i in tops.indices {
             let y = top + CGFloat(i) * step + step / 2
             let on = i == inSight
-            let w: CGFloat = on ? 20 : hover == i ? 14 : 10
+            let w: CGFloat = i < widths.count ? widths[i] : target(i)
             let alpha: CGFloat = on ? 0.5 : hover == i ? 0.4 : 0.25
             let h: CGFloat = thin ? 1 : 2
             NSColor(white: 1, alpha: alpha).setFill()
@@ -530,10 +556,26 @@ final class TurnDashes: Flipped, HintShaped {
         // the turn a little below the top of what is seen
         let y = max(0, min(tops[i] - 24, t.frame.height - scroll.contentSize.height))
         picked = (i, y)
-        scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
-        scroll.reflectScrolledClipView(scroll.contentView)
-        (scroll as? FadeScroll)?.update()
-        picked = (i, scroll.contentView.bounds.minY)
+        // gliding there, slow at both ends
+        glide?.invalidate()
+        let clip = scroll.contentView
+        let from = clip.bounds.minY
+        let start = CACurrentMediaTime(), length = 0.45
+        let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] timer in
+            let k = min(1, (CACurrentMediaTime() - start) / length)
+            let e = k < 0.5 ? 4 * k * k * k : 1 - pow(-2 * k + 2, 3) / 2
+            clip.scroll(to: NSPoint(x: 0, y: from + (y - from) * CGFloat(e)))
+            scroll.reflectScrolledClipView(clip)
+            (scroll as? FadeScroll)?.update()
+            guard k >= 1 else { return }
+            timer.invalidate()
+            guard let self else { return }
+            self.glide = nil
+            self.picked = (i, clip.bounds.minY)
+            self.scrolled()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        glide = timer
         scrolled()
     }
 }
