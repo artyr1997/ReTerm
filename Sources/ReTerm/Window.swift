@@ -215,6 +215,15 @@ enum Desk {
                     })
                 } else {
                     putAway[n] = nil
+                    // no way given: a window opening (ReDesk's stage under it) or back from a fade; only its
+                    // interface fades in, its frame left alone (the tiling may be gliding it into its place)
+                    if way == 0 {
+                        awayHomes[n] = nil
+                        w.alphaValue = 0
+                        w.orderFront(nil)
+                        Fade.windows([w], to: 1)
+                        return
+                    }
                     let home = awayHomes.removeValue(forKey: n) ?? w.frame
                     // (counted before it is placed below the screen and ordered in: not held on the screen then)
                     deskSliding += 1
