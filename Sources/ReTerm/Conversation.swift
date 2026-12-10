@@ -468,8 +468,12 @@ class DashColumn: Flipped, HintShaped {
         return NSRect(x: bounds.midX - 14, y: shownPart.minY, width: 28, height: shownPart.height)
     }
 
+    private var laidSize = NSSize.zero
     override func layout() {
         super.layout()
+        // only when its own size changed (the window gliding lays it out at every step)
+        guard bounds.size != laidSize else { return }
+        laidSize = bounds.size
         offset = goal
         relaid()
     }
@@ -583,6 +587,15 @@ final class TurnDashes: DashColumn {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    /// read anew a moment after the last change (an answer coming, the window resized), once
+    private var soon: DispatchWorkItem?
+    func refreshSoon() {
+        soon?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.refresh() }
+        soon = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+    }
 
     /// the transcript changed: the turns read anew
     func refresh() {
