@@ -5,6 +5,10 @@ import AppKit
 // (⌃⌥P), hides and shows the app's windows: it says so with distributed notifications (Desk below).
 
 final class TermWindow: NSWindow {
+    /// sliding to another desktop it goes off the screen, as macOS's spaces do: not held on it then
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        deskSliding > 0 ? frameRect : super.constrainFrameRect(frameRect, to: screen)
+    }
     let main = MainView()
     let root: Root
     private var closing = false
@@ -184,20 +188,25 @@ enum Desk {
             let me = "\(getpid())"
             if words.count >= 3, words[0] == "hide-window" || words[0] == "show-window" {
                 guard words[1] == me, let n = Int(words[2]), let w = NSApp.window(withWindowNumber: n) else { return }
-                // to another desktop: the window glides (up or down, as ReDesk says) as it fades, the window
-                // server moving it, smoothly; where it was kept, for it to come back there
+                // to another desktop, as macOS's spaces go: the whole screen's worth of windows slides as one sheet,
+                // this desktop's off the screen (up or down, as ReDesk says) as the other's come in from the other
+                // side, each the same way at the same time, the window server moving them smoothly; nothing fades
                 let way: CGFloat = words.count > 3 ? (words[3] == "up" ? 1 : -1) : 0
-                let rise = 80 * way
+                let screenH = (w.screen ?? NSScreen.main)?.frame.height ?? 1000
+                let rise = (screenH + 40) * way
+                let curve = CAMediaTimingFunction(controlPoints: 0.25, 0.75, 0.2, 1)
+                let length = 0.52
                 if words[0] == "hide-window" {
                     putAway[n] = w
                     let home = awayHomes[n] ?? w.frame
                     awayHomes[n] = home
+                    deskSliding += 1
                     NSAnimationContext.runAnimationGroup({ c in
-                        c.duration = 0.42
-                        c.timingFunction = CAMediaTimingFunction(controlPoints: 0.4, 0, 0.6, 1)
-                        w.animator().setFrame(home.offsetBy(dx: 0, dy: rise), display: true)
-                        w.animator().alphaValue = 0
+                        c.duration = way == 0 ? 0.3 : length
+                        c.timingFunction = curve
+                        if way == 0 { w.animator().alphaValue = 0 } else { w.animator().setFrame(home.offsetBy(dx: 0, dy: rise), display: false) }
                     }, completionHandler: {
+                        deskSliding -= 1
                         // shown again before it was done going: it stays
                         guard putAway[n] != nil else { return }
                         w.orderOut(nil)
@@ -207,17 +216,19 @@ enum Desk {
                 } else {
                     putAway[n] = nil
                     let home = awayHomes.removeValue(forKey: n) ?? w.frame
-                    if !w.isVisible || w.alphaValue < 0.05 {
-                        w.alphaValue = 0
+                    // (counted before it is placed below the screen and ordered in: not held on the screen then)
+                    deskSliding += 1
+                    if !w.isVisible {
+                        w.alphaValue = 1
                         w.setFrame(home.offsetBy(dx: 0, dy: -rise), display: false)
                     }
                     w.orderFront(nil)
-                    NSAnimationContext.runAnimationGroup { c in
-                        c.duration = 0.5
-                        c.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.7, 0.2, 1)
-                        w.animator().setFrame(home, display: true)
+                    NSAnimationContext.runAnimationGroup({ c in
+                        c.duration = length
+                        c.timingFunction = curve
+                        w.animator().setFrame(home, display: false)
                         w.animator().alphaValue = 1
-                    }
+                    }, completionHandler: { deskSliding -= 1 })
                 }
                 return
             }
@@ -285,3 +296,5 @@ final class ReApp: NSApplication {
 var putAway: [Int: NSWindow] = [:]
 /// where each window put away on another desktop stood, to come back there
 var awayHomes: [Int: NSRect] = [:]
+/// windows sliding to or from another desktop now: they may go off the screen meanwhile
+var deskSliding = 0
