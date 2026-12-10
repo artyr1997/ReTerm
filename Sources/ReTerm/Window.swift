@@ -182,21 +182,42 @@ enum Desk {
             guard let said = note.object as? String else { return }
             let words = said.split(separator: " ").map(String.init)
             let me = "\(getpid())"
-            if words.count == 3, words[0] == "hide-window" || words[0] == "show-window" {
+            if words.count >= 3, words[0] == "hide-window" || words[0] == "show-window" {
                 guard words[1] == me, let n = Int(words[2]), let w = NSApp.window(withWindowNumber: n) else { return }
+                // to another desktop: the window glides (up or down, as ReDesk says) as it fades, the window
+                // server moving it, smoothly; where it was kept, for it to come back there
+                let way: CGFloat = words.count > 3 ? (words[3] == "up" ? 1 : -1) : 0
+                let rise = 80 * way
                 if words[0] == "hide-window" {
                     putAway[n] = w
-                    Fade.windows([w], to: 0) {
-                        // shown again before it was done fading: it stays
+                    let home = awayHomes[n] ?? w.frame
+                    awayHomes[n] = home
+                    NSAnimationContext.runAnimationGroup({ c in
+                        c.duration = 0.42
+                        c.timingFunction = CAMediaTimingFunction(controlPoints: 0.4, 0, 0.6, 1)
+                        w.animator().setFrame(home.offsetBy(dx: 0, dy: rise), display: true)
+                        w.animator().alphaValue = 0
+                    }, completionHandler: {
+                        // shown again before it was done going: it stays
                         guard putAway[n] != nil else { return }
                         w.orderOut(nil)
+                        w.setFrame(home, display: false)
                         w.alphaValue = 1
-                    }
+                    })
                 } else {
                     putAway[n] = nil
-                    w.alphaValue = 0
+                    let home = awayHomes.removeValue(forKey: n) ?? w.frame
+                    if !w.isVisible || w.alphaValue < 0.05 {
+                        w.alphaValue = 0
+                        w.setFrame(home.offsetBy(dx: 0, dy: -rise), display: false)
+                    }
                     w.orderFront(nil)
-                    Fade.windows([w], to: 1)
+                    NSAnimationContext.runAnimationGroup { c in
+                        c.duration = 0.5
+                        c.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.7, 0.2, 1)
+                        w.animator().setFrame(home, display: true)
+                        w.animator().alphaValue = 1
+                    }
                 }
                 return
             }
@@ -262,3 +283,5 @@ final class ReApp: NSApplication {
 /// keeps one (AppKit lets it go, and it never comes back); and the last of them would count as the last
 /// window closed and quit the app: they keep it running.
 var putAway: [Int: NSWindow] = [:]
+/// where each window put away on another desktop stood, to come back there
+var awayHomes: [Int: NSRect] = [:]
