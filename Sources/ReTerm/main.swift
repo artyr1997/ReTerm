@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "end": .init(2, "d", .control), "suspend": .init(6, "z", .control), "bigger": .init(24, "="),
             "smaller": .init(27, "-"), "actualSize": .init(29, "0"), "send": .init(36, "\r", []),
             "newLine": .init(36, "\r", .shift), "esc": .init(53, "\u{1B}", []),
+            "moveUp": .init(126, "\u{F700}", [.command, .shift]), "moveDown": .init(125, "\u{F701}", [.command, .shift]),
         ])
         tick("did finish launching")
         NSApp.appearance = NSAppearance(named: .darkAqua)

@@ -64,10 +64,27 @@ class ModePage: Flipped {
     var footStatus: String { "" }
 
     func setChoices(_ items: [Choice], chosen: String) {
-        choices.items = items
+        // in the order they were moved into (⌘⇧↑ / ⌘⇧↓), the ones never moved after, as they came
+        let order = UserDefaults.standard.stringArray(forKey: choiceOrderKey) ?? []
+        choices.items = items.enumerated().sorted { a, b in
+            let x = order.firstIndex(of: a.element.id) ?? order.count + a.offset
+            let y = order.firstIndex(of: b.element.id) ?? order.count + b.offset
+            return x < y
+        }.map(\.element)
         choices.chosen = chosen
         window?.invalidateCursorRects(for: choices)
         drawFoot()
+    }
+
+    private var choiceOrderKey: String { "choiceOrder." + String(describing: type(of: self)) }
+
+    /// ⌘⇧↑ / ⌘⇧↓: the chosen one traded with the one above / below it, the order kept
+    func moveChoice(_ d: Int) {
+        var items = choices.items
+        guard let at = items.firstIndex(where: { $0.id == choices.chosen }), items.indices.contains(at + d) else { return }
+        items.swapAt(at, at + d)
+        UserDefaults.standard.set(items.map(\.id), forKey: choiceOrderKey)
+        choices.items = items
     }
 
     /// one not installed chosen: how to install it, at the foot a moment
@@ -291,6 +308,8 @@ final class MainView: Flipped {
             case 17: show("term"); return true
             case 8: show("chat"); return true
             case 3: toggleFull(); return true
+            case 126: page?.moveChoice(-1); return true
+            case 125: page?.moveChoice(1); return true
             default: break
             }
         }
