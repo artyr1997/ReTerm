@@ -1,9 +1,9 @@
 import AppKit
 
-// What TERM and CHAT share: the history of conversations on the left, the one shown (its newest at
-// the bottom, as a conversation), the line to type under it, and its name at the top.
+// The conversation with the shell: the commands typed on the left (⌘H), the conversation (its newest at the
+// bottom), the line to type under it, its name at the top; the tabs' dashes down the side columns.
 
-// ── the history: the conversations' names, the one shown underlined; a click shows it ──
+// ── the commands' list: the commands typed in the tab, the one in sight underlined; a click goes back to it ──
 
 struct Item {
     let id: String
@@ -18,7 +18,7 @@ final class HistoryList: Flipped {
     var items: [Item] = [] { didSet { relayout() } }
     var shown: String? { didSet { doc.needsDisplay = true } }
     var pick: ((String) -> Void)?
-    /// a row deleted (a right click on it, Delete): only where the page lets its rows go (CHAT's conversations)
+    /// a row deleted (a right click on it, Delete): only where the page lets its rows go
     var remove: ((String) -> Void)?
     /// only the ones whose name has this (the search)
     var query = "" { didSet { relayout() } }
@@ -345,8 +345,8 @@ final class InputBox: Flipped, NSTextViewDelegate {
 
     override func draw(_ dirtyRect: NSRect) {
         Ink.line.setFill()
-        // the line under what is typed, 3pt
-        NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1).fill()
+        // the line under what is typed, a little bolder than a hairline
+        NSRect(x: 0, y: bounds.height - 2, width: bounds.width, height: 2).fill()
     }
 
     func textDidChange(_ notification: Notification) { changed() }
@@ -434,9 +434,13 @@ func said(_ a: NSMutableAttributedString) -> NSMutableAttributedString {
 /// shown part gliding to keep the one marked in its middle (the wheel moves it too).
 class DashColumn: Flipped, HintShaped {
     /// the dashes' words, for the pointer
-    var words: [String] = [] { didSet { relaid() } }
-    var marked: Int? { didSet { if marked != oldValue { follow = true; ease() } } }
+    var words: [String] = [] { didSet { relaid(); changed?() } }
+    var marked: Int? { didSet { if marked != oldValue { follow = true; ease(); changed?() } } }
     var pick: ((Int) -> Void)?
+    /// a right click on a dash: its menu
+    var menuFor: ((Int) -> NSMenu?)?
+    /// the words or the one marked changed
+    var changed: (() -> Void)?
     private var hover: Int? { didSet { if hover != oldValue { ease() } } }
     private var widths: [CGFloat] = []
     private var easing: Timer?
@@ -559,11 +563,12 @@ class DashColumn: Flipped, HintShaped {
     }
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) { if let i = index(event) { pick?(i) } }
+    override func menu(for event: NSEvent) -> NSMenu? { index(event).flatMap { menuFor?($0) } }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// The conversation's turns down the right column, as the choices down the left: a dash for each command or
-/// question said, the one in sight long and strong. A click glides the conversation to it.
+/// Where each command said is in the conversation, and which is in sight: what the commands' list (⌘H) shows.
+/// Going to one glides the conversation to it.
 final class TurnDashes: DashColumn {
     weak var transcript: Transcript? {
         didSet {
@@ -636,7 +641,7 @@ final class TurnDashes: DashColumn {
     }
 
     /// to a turn, gliding, slow at both ends
-    private func go(_ i: Int) {
+    func go(_ i: Int) {
         guard let t = transcript, let scroll = t.enclosingScrollView, i < tops.count else { return }
         let clip = scroll.contentView
         let y = max(0, min(tops[i] - 24, t.frame.height - scroll.contentSize.height))

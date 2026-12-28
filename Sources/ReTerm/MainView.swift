@@ -1,13 +1,15 @@
 import AppKit
 
-// ReTerm: two ways to talk, as the other Re apps have their side buttons: TERM the shell, CHAT an LLM (claude,
-// codex). Each goes on while the other is shown. NOVA: a new conversation in the one shown (⌘K). FULL: the
-// one shown has the whole window, the buttons go (⌘⇧F back).
+// ReTerm: the shell (zsh) as a conversation, in tabs as ReSurf's. Favourite tabs run down the left column, the
+// others down the right one, a dash each; every tab is a shell of its own, its commands and answers kept between
+// launches. FAVO (⇧⌘D) makes the tab a favourite, NOVA (⌘T) opens a new one, INFO (⇧⌘I) says what is what, FULL
+// (⇧⌘F) gives the terminal the whole window, the buttons gone (Esc back). ⌘H: the commands typed in the tab, down
+// its left side, a click going back to one.
 
-/// one of the two: laid out in the area between the side buttons, the history on its left
+/// the tab's page: laid out in the area between the side buttons, its commands on its left (⌘H)
 class ModePage: Flipped {
     weak var main: MainView?
-    /// where the conversation is, and how wide its history (0: none)
+    /// where the conversation is, and how wide its commands' list (0: none)
     var area: NSRect = .zero
     var list: CGFloat = 0
     var small = false
@@ -38,203 +40,287 @@ class ModePage: Flipped {
 
     /// the name of the conversation shown, at the top
     let title = titleLabel()
-    /// a small window (no side buttons): the mode's name at the top, as ReNote's space's
-    let modeName = label("", Fonts.buttons(12))
-    /// a small window: a search over the history, on top of it
-    let search = Field(size: 18, align: .left)
-    /// TERM, CHAT
-    var modeWord: String { "" }
-    /// the history the search looks through
+    /// the commands' list (⌘H)
     var historyList: HistoryList? { nil }
-    /// NOVA (⌘K): a new conversation
-    func nova() {}
 
-    /// the mode's choices (TERM: the shell, CHAT: the program) down the left column, the chosen one's name
-    /// at the window's foot
-    let choices = ChoiceDashes()
-    /// what was said, down the right column: a dash each, a click goes back to it
+    /// where each command is in the conversation, read from it (not shown: the list on the left shows them)
     let turns = TurnDashes()
-    /// the conversation the turns are read from
+    /// the conversation the commands are read from
     var transcript: Transcript? { nil }
-    let foot = NSTextField(labelWithString: "")
-    /// what the foot says a moment instead (how to install one not installed)
-    private var flash: String?
-    private var flashTimer: Timer?
-    /// after the chosen one's name at the foot (CHAT: ⋯ while an answer comes)
-    var footStatus: String { "" }
-
-    func setChoices(_ items: [Choice], chosen: String) {
-        // in the order they were moved into (⌘⇧↑ / ⌘⇧↓), the ones never moved after, as they came
-        let order = UserDefaults.standard.stringArray(forKey: choiceOrderKey) ?? []
-        choices.items = items.enumerated().sorted { a, b in
-            let x = order.firstIndex(of: a.element.id) ?? order.count + a.offset
-            let y = order.firstIndex(of: b.element.id) ?? order.count + b.offset
-            return x < y
-        }.map(\.element)
-        choices.chosen = chosen
-        window?.invalidateCursorRects(for: choices)
-        drawFoot()
-    }
-
-    private var choiceOrderKey: String { "choiceOrder." + String(describing: type(of: self)) }
-
-    /// ⌘⇧↑ / ⌘⇧↓: the chosen one traded with the one above / below it, the order kept
-    func moveChoice(_ d: Int) {
-        var items = choices.items
-        guard let at = items.firstIndex(where: { $0.id == choices.chosen }), items.indices.contains(at + d) else { return }
-        items.swapAt(at, at + d)
-        UserDefaults.standard.set(items.map(\.id), forKey: choiceOrderKey)
-        choices.items = items
-    }
-
-    /// one not installed chosen: how to install it, at the foot a moment
-    func sayNotInstalled(_ c: Choice) {
-        flash = c.hint.isEmpty ? "\(c.name) · not installed" : "\(c.name) · not installed: \(c.hint)"
-        flashTimer?.invalidate()
-        flashTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in
-            self?.flash = nil
-            self?.drawFoot()
-        }
-        drawFoot()
-    }
-
-    func drawFoot() {
-        let text: String
-        if let flash {
-            text = flash
-        } else if let c = choices.items.first(where: { $0.id == choices.chosen }) {
-            text = c.name + footStatus
-        } else {
-            text = ""
-        }
-        foot.attributedStringValue = attributed(text, Fonts.words(16), Ink.text, align: .center)
-    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        search.placeholder = "Search"
-        search.onChange = { [weak self] in self?.historyList?.query = self?.search.stringValue ?? "" }
-        addSubview(modeName)
-        addSubview(search)
-        foot.lineBreakMode = .byTruncatingTail
-        addSubview(choices)
+        turns.isHidden = true
         addSubview(turns)
-        addSubview(foot)
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    /// the history's place: on the left; in a small window under the search
+    /// the commands' place: on the left of the area
     var historyFrame: NSRect {
-        Spacing.side(small ? NSRect(x: area.minX, y: area.minY + 48, width: max(0, list - 12), height: max(0, area.height - 48))
-                           : NSRect(x: area.minX, y: area.minY, width: max(0, list - 40), height: area.height), bounds.width)
+        Spacing.side(NSRect(x: area.minX, y: area.minY, width: max(0, list - 40), height: area.height), bounds.width)
     }
 
-    /// where the conversation goes: right of the history; in a small window under its name
+    /// where the conversation goes: right of the commands' list
     var column: NSRect {
-        let top: CGFloat = small ? 40 : 0
-        return Spacing.side(NSRect(x: area.minX + list, y: area.minY + top, width: max(0, area.width - list), height: max(0, area.height - top)), bounds.width)
+        Spacing.side(NSRect(x: area.minX + list, y: area.minY, width: max(0, area.width - list), height: area.height), bounds.width)
     }
 
     func layoutTitle() {
-        Hints.mark(choices, "\(modeWord.isEmpty ? "Choices" : modeWord)", "What talks here: a dash each, the chosen one longer. A click picks another.")
-        Hints.mark(title, "Title", "The conversation shown.")
-        Hints.mark(foot, "Chosen", "The one chosen, and how it is going.")
-        Hints.mark(turns, "Said", "A dash for each \(modeWord == "TERM" ? "command" : "question"), the one in sight longer. A click goes back to it.")
+        Hints.mark(title, "Title", "The tab shown: its first command.")
         let W = bounds.width, H = bounds.height
-        // the choices on the left buttons' column, between TERM and CHAT (as ReSurf's tabs); the foot at the
-        // window's foot, on the line the bottom buttons' feet stand on (in a small window, near the bottom edge)
-        let colTop = Spacing.innerTop(H) + 135
-        choices.frame = Spacing.side(NSRect(x: Spacing.column(W) - 29, y: colTop, width: 58, height: max(0, H - 2 * colTop)), W)
-        choices.isHidden = small || bare
-        turns.frame = Spacing.side(NSRect(x: W - Spacing.column(W) - 29, y: colTop, width: 58, height: max(0, H - 2 * colTop)), W)
-        turns.isHidden = small || bare
+        turns.frame = NSRect(x: 0, y: 0, width: 58, height: max(0, H))
         if turns.transcript !== transcript {
             turns.transcript = transcript
             transcript?.onChange = { [weak self] in self?.turns.refreshSoon() }
         }
-        // the conversation's place may have changed with the window: where each turn stands, anew, once it
+        // the conversation's place may have changed with the window: where each command stands, anew, once it
         // stands still (not at each step of its gliding: the app must answer the tiling at once)
         turns.refreshSoon()
         title.isHidden = bare
-        foot.isHidden = bare
-        let footY = small ? H - 34 : Spacing.footLine(H) - 12
-        foot.frame = NSRect(x: W * 0.25, y: footY, width: W * 0.5, height: 24)
-        modeName.attributedStringValue = attributed(t(modeWord), Fonts.buttons(12), NSColor(white: 1, alpha: 0.48), kern: 3.6, align: .center)
-        modeName.isHidden = !small
-        // (the history's search: none, the history being on the left only in a large window)
-        search.isHidden = true
-        if search.isHidden && !search.stringValue.isEmpty {
-            search.stringValue = ""
-            historyList?.query = ""
-        }
-        historyList?.large = small
-        if small {
-            modeName.frame = NSRect(x: 0, y: 16, width: W, height: 18)
-            search.frame = NSRect(x: area.minX + 8, y: area.minY, width: max(0, list - 12 - 8), height: 32)
-            title.frame = NSRect(x: area.minX + list, y: area.minY, width: max(0, area.width - list), height: 28)
-        } else {
-            let maxW = W * 0.5
-            // on the title's line (at the foot, traded with the foot's: ⌃⌥↑ / ↓)
-            title.frame = NSRect(x: (W - maxW) / 2, y: Spacing.titleLine(H) - 16, width: maxW, height: 32)
-        }
+        let maxW = W * (small ? 0.8 : 0.5)
+        // on the title's line (at the foot, traded with the foot's: ⌃⌥↑ / ↓)
+        let y = small ? 14 : Spacing.titleLine(H) - 16
+        title.frame = NSRect(x: (W - maxW) / 2, y: y, width: maxW, height: 32)
+    }
+}
+
+/// a tab: its shell's page once it has been looked at, its place in its column
+final class Tab {
+    let id: Double
+    var favorite: Bool
+    var page: TermPage?
+
+    init(id: Double, favorite: Bool) {
+        self.id = id
+        self.favorite = favorite
     }
 }
 
 final class MainView: Flipped {
-    let term = TermPage()
-    let chat = ChatPage()
-    private var pages: [String: ModePage] { ["term": term, "chat": chat] }
+    /// the first window keeps its tabs between launches; those ⌘N opens start with a tab of their own and keep nothing
+    let isMain: Bool
+    private static var mainTaken = false
 
-    private let termButton = SideButton("TERM") {}
+    private(set) var tabs: [Tab] = []
+    private var active: Double?
+    private var favorites: [Tab] { tabs.filter(\.favorite) }
+    private var others: [Tab] { tabs.filter { !$0.favorite } }
+    var current: Tab? { tabs.first { $0.id == active } }
+    var page: TermPage? { current?.page }
+
+    private let favo = SideButton("FAVO") {}
     private let novaButton = SideButton("NOVA") {}
-    private let chatButton = SideButton("CHAT") {}
+    private let info = SideButton("INFO") {}
     private let fullButton = SideButton("FULL") {}
+    private let left = DashColumn()
+    private let right = DashColumn()
     private let marks = Marks()
     private let strip = DragStrip()
+    private var popup: Popup?
 
-    private(set) var mode = "term"
     private(set) var full = false
+    /// ⌘H: the tab's commands down its left side
+    private(set) var commandsShown = false
     var pinned = false { didSet { marks.pinned = pinned } }
 
     override init(frame: NSRect) {
+        isMain = !Self.mainTaken
+        Self.mainTaken = true
         super.init(frame: frame)
         if let saved = Saved.json("view") as? [String: Any] {
-            if let m = saved["mode"] as? String, ["term", "chat"].contains(m) { mode = m }
             full = saved["full"] as? Bool ?? false
+            commandsShown = saved["commands"] as? Bool ?? false
         }
-        for page in [term, chat] {
-            page.main = self
-            page.autoresizingMask = [.width, .height]
-            page.isHidden = true
-            addSubview(page)
-        }
-        termButton.action = { [weak self] in self?.show("term") }
-        termButton.title = "Terminal (⌘⇧T)"
-        novaButton.action = { [weak self] in self?.page?.nova() }
-        novaButton.title = "New conversation (⌘K)"
-        chatButton.action = { [weak self] in self?.show("chat") }
-        chatButton.title = "LLM (⌘⇧C)"
+        favo.action = { [weak self] in self?.toggleFavorite(self?.active) }
+        favo.title = "Favourite (⇧⌘D)"
+        novaButton.action = { [weak self] in self?.newTab() }
+        novaButton.title = "New tab (⌘T)"
+        info.action = { [weak self] in self?.openInfo() }
+        info.title = "Info (⇧⌘I)"
         fullButton.action = { [weak self] in self?.toggleFull() }
-        fullButton.title = "The conversation alone (⌘⇧F, Esc back)"
-        [termButton, novaButton, chatButton, fullButton].forEach(addSubview)
+        fullButton.title = "The terminal fills the window (⇧⌘F, Esc back)"
+        [favo, novaButton, info, fullButton].forEach(addSubview)
+        Hints.mark(left, "Favourites", "Your favourite tabs, a dash each, the one shown longer. A click shows one; ⇧⌘D makes the tab a favourite.")
+        Hints.mark(right, "Tabs", "Your other tabs, each a shell of its own, kept. A click shows one; ⌘T a new one, ⇧↑ ⇧↓ the one above, below.")
+        left.pick = { [weak self] i in self?.pickIn(favorite: true, i) }
+        right.pick = { [weak self] i in self?.pickIn(favorite: false, i) }
+        left.menuFor = { [weak self] i in self?.menu(favorite: true, i) }
+        right.menuFor = { [weak self] i in self?.menu(favorite: false, i) }
+        addSubview(left)
+        addSubview(right)
         addSubview(strip)
         addSubview(marks)
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
+    // ── at the start, and kept ──
+
     func start() {
-        for page in [term, chat] { page.start(); tick("started \(type(of: page))") }
-        show(mode)
+        if isMain, let saved = Saved.json("tabs") as? [String: Any] {
+            tabs = ((saved["tabs"] as? [[String: Any]]) ?? []).compactMap { d in
+                (d["id"] as? Double).map { Tab(id: $0, favorite: d["favorite"] as? Bool ?? false) }
+            }
+            if let a = saved["active"] as? Double, tabs.contains(where: { $0.id == a }) { active = a }
+        } else if isMain {
+            // the sessions kept before there were tabs: each a tab, the oldest at the top
+            let sessions = (Saved.json("sessions") as? [[String: Any]]) ?? []
+            tabs = sessions.compactMap { $0["id"] as? Double }.sorted().map { Tab(id: $0, favorite: false) }
+            active = tabs.last?.id
+        }
+        if let a = active { activate(a) } else if let last = tabs.last { activate(last.id) } else { newTab() }
     }
 
-    func show(_ m: String) {
-        mode = m
-        for (name, page) in pages { page.active = name == m }
-        termButton.chosen = m == "term"
-        chatButton.chosen = m == "chat"
+    private func keep() {
+        Saved.setJSON("view", ["full": full, "commands": commandsShown])
+        guard isMain else { return }
+        var d: [String: Any] = ["tabs": tabs.map { ["id": $0.id, "favorite": $0.favorite] }]
+        if let active { d["active"] = active }
+        Saved.setJSON("tabs", d)
+    }
+
+    // ── the tabs ──
+
+    /// a tab shown: its shell started the first time it is looked at
+    func activate(_ id: Double) {
+        guard let tab = tabs.first(where: { $0.id == id }) else { return }
+        closePopup()
+        active = id
+        let page = tab.page ?? makePage(tab)
+        for t in tabs where t !== tab { t.page?.active = false }
+        layoutPages()
+        page.active = true
         keep()
+        refresh()
+    }
+
+    private func makePage(_ tab: Tab) -> TermPage {
+        let session = ((Saved.json("sessions") as? [[String: Any]]) ?? []).first { ($0["id"] as? Double) == tab.id }
+        let page = TermPage(id: tab.id, session: session, keeps: isMain)
+        page.main = self
+        page.autoresizingMask = [.width, .height]
+        page.isHidden = true
+        page.onTitle = { [weak self] in self?.refresh() }
+        page.onEnded = { [weak self, weak tab] in
+            // its shell ended (exit): the tab closes
+            guard let self, let tab else { return }
+            self.closeTab(tab.id)
+        }
+        addSubview(page, positioned: .below, relativeTo: favo)
+        tab.page = page
+        layoutPages()
+        page.start()
+        return page
+    }
+
+    /// NOVA (⌘T, ⌘K): a new tab at the foot of the right column, its shell in the home folder
+    func newTab() {
+        let id = max(Date().timeIntervalSince1970 * 1000, (tabs.map(\.id).max() ?? 0) + 1)
+        tabs.append(Tab(id: id, favorite: false))
+        activate(id)
+    }
+
+    /// ⇧⌘W: the tab's shell ends. Another tab goes (what it said forgotten); a favourite stays, what it said
+    /// kept, its shell starting again when it is next looked at.
+    func closeTab(_ id: Double?, remove: Bool = false) {
+        guard let tab = tabs.first(where: { $0.id == id }) else { return }
+        let list = tab.favorite ? favorites : others
+        let at = list.firstIndex { $0 === tab } ?? 0
+        let neighbour = at + 1 < list.count ? list[at + 1] : at > 0 ? list[at - 1] : nil
+        if let page = tab.page {
+            if tab.favorite && !remove { page.leave() }
+            page.end()
+            page.removeFromSuperview()
+            tab.page = nil
+        }
+        if !tab.favorite || remove {
+            tabs.removeAll { $0 === tab }
+            if isMain { Saved.setJSON("sessions", ((Saved.json("sessions") as? [[String: Any]]) ?? []).filter { ($0["id"] as? Double) != tab.id }) }
+        }
+        if active == tab.id {
+            active = nil
+            if let n = neighbour ?? (tab.favorite ? others.last : favorites.last) { activate(n.id) } else { newTab() }
+        }
+        keep()
+        refresh()
+    }
+
+    func toggleFavorite(_ id: Double?) {
+        guard let tab = tabs.first(where: { $0.id == id }) else { return }
+        tab.favorite.toggle()
+        keep()
+        refresh()
+    }
+
+    /// ⇧↑ / ⇧↓, ⌃Tab: the tab above / below, the favourites first, round the end
+    func cycle(_ d: Int) {
+        let order = favorites + others
+        guard !order.isEmpty else { return }
+        let at = order.firstIndex { $0.id == active }
+        let next = at.map { ($0 + d + order.count) % order.count } ?? (d > 0 ? 0 : order.count - 1)
+        activate(order[next].id)
+    }
+
+    private var lastIn: [Bool: Double] = [:]
+
+    /// ⇧← / ⇧→: the favourites' column, or the others'
+    private func toColumn(favorite: Bool) {
+        let list = favorite ? favorites : others
+        guard let first = list.first else { return }
+        activate((list.first { $0.id == lastIn[favorite] } ?? first).id)
+    }
+
+    /// ⇧⌘↑ / ⇧⌘↓: the tab traded with the one above / below it in its column
+    func moveTab(_ d: Int) {
+        guard let c = current else { return }
+        let column = tabs.indices.filter { tabs[$0].favorite == c.favorite }
+        guard let at = column.firstIndex(where: { tabs[$0].id == c.id }), column.indices.contains(at + d) else { return }
+        tabs.swapAt(column[at], column[at + d])
+        keep()
+        refresh()
+    }
+
+    private func pickIn(favorite: Bool, _ i: Int) {
+        let list = favorite ? favorites : others
+        if list.indices.contains(i) { activate(list[i].id) }
+    }
+
+    /// a right click on a dash
+    private func menu(favorite: Bool, _ i: Int) -> NSMenu? {
+        let list = favorite ? favorites : others
+        guard list.indices.contains(i) else { return nil }
+        let tab = list[i]
+        let menu = NSMenu()
+        func item(_ title: String, _ run: @escaping () -> Void) {
+            let m = NSMenuItem(title: tx(title), action: #selector(Do.fire(_:)), keyEquivalent: "")
+            let target = Do(run)
+            m.target = target
+            m.representedObject = target
+            menu.addItem(m)
+        }
+        item("Open") { [weak self] in self?.activate(tab.id) }
+        item(tab.favorite ? "Remove from favourites" : "Add to favourites") { [weak self] in self?.toggleFavorite(tab.id) }
+        item("Close") { [weak self] in self?.closeTab(tab.id) }
+        if tab.favorite { item("Remove") { [weak self] in self?.closeTab(tab.id, remove: true) } }
+        return menu
+    }
+
+    private func name(_ tab: Tab) -> String {
+        if let p = tab.page { return p.tabTitle }
+        let session = ((Saved.json("sessions") as? [[String: Any]]) ?? []).first { ($0["id"] as? Double) == tab.id }
+        return TermPage.title(of: session)
+    }
+
+    /// the dashes, FAVO, the title anew
+    func refresh() {
+        if let c = current { lastIn[c.favorite] = c.id }
+        let names = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, name($0)) })
+        left.words = favorites.map { names[$0.id] ?? "" }
+        left.marked = favorites.firstIndex { $0.id == active }
+        right.words = others.map { names[$0.id] ?? "" }
+        right.marked = others.firstIndex { $0.id == active }
+        favo.chosen = current?.favorite ?? false
     }
 
     func toggleFull() {
@@ -244,41 +330,86 @@ final class MainView: Flipped {
         needsLayout = true
     }
 
-    private func keep() {
-        Saved.setJSON("view", ["mode": mode, "full": full])
+    /// ⌘H: the tab's commands down its left side, or the conversation over the whole area
+    func toggleCommands() {
+        commandsShown.toggle()
+        keep()
+        needsLayout = true
     }
 
-    var page: ModePage? { pages[mode] }
-
-    func leave() { for p in [term, chat] { p.leave() } }
-    func end() { for p in [term, chat] { p.end() } }
+    func leave() { tabs.forEach { $0.page?.leave() } }
+    func end() { tabs.forEach { $0.page?.end() } }
 
     func focusChanged(_ focused: Bool) {
         marks.focused = focused
-        for p in [term, chat] { p.focusChanged(focused) }
+        page?.focusChanged(focused)
+    }
+
+    // ── INFO ──
+
+    func openInfo() {
+        if popup != nil { return closePopup() }
+        let n = tabs.count, f = favorites.count
+        let commands = page?.commandCount ?? 0
+        let shortcuts: [(String, String)] = [
+            ("⌘ T", "New tab"), ("⇧ ⌘ W", "Close tab"), ("⇧ ⌘ D", "Favourite"),
+            ("⇧ ↑ / ⇧ ↓", "Previous / next tab"), ("⇧ ← / ⇧ →", "Favourites / other tabs"), ("⌃ Tab", "Next tab"),
+            ("⇧ ⌘ ↑ / ⇧ ⌘ ↓", "Move the tab"), ("⌘ H", "The tab's commands"), ("⇧ ⌘ F", "Terminal fills the window"),
+            ("↑ / ↓", "Commands before"), ("Tab", "Complete"), ("⌃ C", "Stop"), ("⌃ L", "Clear the tab"),
+            ("⌘ = / ⌘ - / ⌘ 0", "Text size"), ("⌘ N", "New window"), ("⇧ ⌘ I", "Info"), ("Right click", "Tab actions"),
+        ]
+        let rows = shortcuts.map { k, d -> [NSView] in
+            [label(tx(k), Fonts.buttons(13), NSColor(white: 1, alpha: 0.8 * 0.85), kern: 1.3, align: .right),
+             label(tx(d), Fonts.words(13), NSColor(white: 1, alpha: 0.8 * 0.7))]
+        }
+        let grid = NSGridView(views: rows)
+        grid.columnSpacing = 24
+        grid.rowSpacing = 8
+        grid.column(at: 0).xPlacement = .trailing
+        let views: [NSView] = [
+            heading("RE:TERM"), divider(),
+            wrapping("\(n) \(n == 1 ? "tab" : "tabs") · \(f) \(f == 1 ? "favourite" : "favourites") · \(commands) \(commands == 1 ? "command" : "commands") in this one", Fonts.words(16)),
+            divider(), grid, divider(),
+            label(tx("zsh · your own files read · each tab kept"), Fonts.words(13), NSColor(white: 1, alpha: 0.8 * 0.55), kern: 1.95),
+        ]
+        let p = Popup(content: stack(views, spacing: 24, center: true), modal: true)
+        p.onClose = { [weak self] in self?.closePopup() }
+        p.frame = bounds
+        p.autoresizingMask = [.width, .height]
+        addSubview(p, positioned: .below, relativeTo: strip)
+        popup = p
+        info.chosen = true
+        window?.makeFirstResponder(self)
+    }
+
+    func closePopup() {
+        guard let p = popup else { return }
+        p.removeFromSuperview()
+        popup = nil
+        info.chosen = false
+        page?.shown()
     }
 
     // ── laid out: the area between the side buttons, or the whole window (FULL, or a small window) ──
 
-    override func layout() {
-        super.layout()
+    private func layoutPages() {
         let W = bounds.width, H = bounds.height
         let small = W < 760 || H < 560
-        // FULL: the conversation alone, no history, side buttons, choices, title or foot
-        // a small window: the conversation alone, no history
-        let list: CGFloat = full || small ? 0 : min(300, max(190, W * 0.24))
+        let list: CGFloat = full || small || !commandsShown ? 0 : min(300, max(190, W * 0.24))
         let area: NSRect
-        if small && !full {
-            area = NSRect(x: 36, y: 48, width: max(0, W - 36 - 24), height: max(0, H - 48 - 44))
+        if full {
+            // the terminal across the whole window
+            area = NSRect(x: 40, y: 40, width: max(0, W - 80), height: max(0, H - 40 - 28))
         } else if small {
-            area = NSRect(x: 34, y: 36, width: max(0, W - 34 - 30), height: max(0, H - 36 - 22))
+            area = NSRect(x: 36, y: 48, width: max(0, W - 36 - 24), height: max(0, H - 48 - 44))
         } else {
             // as far from the buttons' columns as they are from the edges (narrower still if the window is wide)
             let side = max(Spacing.inner(W), W * 0.5 - 380 - list / 2)
             let top = Spacing.innerTop(H)
             area = NSRect(x: side, y: top, width: max(0, W - side * 2), height: max(0, H - top * 2))
         }
-        for p in [term, chat] {
+        for t in tabs {
+            guard let p = t.page else { continue }
             p.area = area
             p.list = list
             p.small = small
@@ -286,40 +417,76 @@ final class MainView: Flipped {
             p.frame = bounds
             p.needsLayout = true
         }
+    }
+
+    override func layout() {
+        super.layout()
+        let W = bounds.width, H = bounds.height
+        let small = W < 760 || H < 560
+        layoutPages()
         fullButton.chosen = full
-        for (b, c) in [(termButton, Corner.topLeft), (novaButton, .topRight), (chatButton, .bottomLeft), (fullButton, .bottomRight)] {
+        for (b, c) in [(favo, Corner.topLeft), (novaButton, .topRight), (info, .bottomLeft), (fullButton, .bottomRight)] {
             let h = CGFloat(b.shown.count) * SideButton.advance + SideButton.size * 0.55
             b.top = true
-            let left = c == .topLeft || c == .bottomLeft
-            b.frame = Spacing.button(width: SideButton.width, height: h, left: left, top: c == .topLeft || c == .topRight, W, H)
-            // FULL: none (Esc or ⌘⇧F bring them back)
+            let isLeft = c == .topLeft || c == .bottomLeft
+            b.frame = Spacing.button(width: SideButton.width, height: h, left: isLeft, top: c == .topLeft || c == .topRight, W, H)
+            // FULL: none (Esc or ⇧⌘F bring them back)
             b.isHidden = small || full
         }
+        // the tabs' dashes on the buttons' columns, between the buttons (as ReSurf's)
+        let colTop = Spacing.innerTop(H) + 135
+        left.frame = Spacing.side(NSRect(x: Spacing.column(W) - 29, y: colTop, width: 58, height: max(0, H - 2 * colTop)), W)
+        right.frame = Spacing.side(NSRect(x: W - Spacing.column(W) - 29, y: colTop, width: 58, height: max(0, H - 2 * colTop)), W)
+        left.isHidden = small || full
+        right.isHidden = small || full
         strip.frame = NSRect(x: 0, y: 0, width: W, height: 28)
         marks.frame = NSRect(x: 14, y: 14, width: 13, height: 40)
+        popup?.frame = bounds
     }
 
     // ── keys ──
 
     func key(_ e: NSEvent) -> Bool {
         let mods = e.modifierFlags.intersection([.command, .control, .option, .shift])
+        if popup != nil {
+            if [53, 36, 76].contains(e.keyCode) || (mods == [.command, .shift] && e.keyCode == 34) { closePopup() }
+            return true
+        }
+        // a program with the terminal's keys (vim, python…): its own, but for ⌘ and its letters
+        let programKeys = page?.programHasKeys ?? false
         if mods == [.command, .shift] {
             switch e.keyCode {
-            case 17: show("term"); return true
-            case 8: show("chat"); return true
-            case 3: toggleFull(); return true
-            case 126: page?.moveChoice(-1); return true
-            case 125: page?.moveChoice(1); return true
+            case 3: toggleFull(); return true                 // ⇧⌘F
+            case 2: toggleFavorite(active); return true       // ⇧⌘D
+            case 13: closeTab(active); return true            // ⇧⌘W
+            case 34: openInfo(); return true                  // ⇧⌘I
+            case 51: closeTab(active, remove: true); return true // ⇧⌘⌫: the tab gone, a favourite too
+            case 126: moveTab(-1); return true
+            case 125: moveTab(1); return true
             default: break
             }
         }
-        if mods == .command && e.keyCode == 45 { // ⌘N: another window
-            (NSApp.delegate as? AppDelegate)?.newWindow(from: window)
-            return true
+        if mods == .command {
+            switch e.keyCode {
+            case 45: (NSApp.delegate as? AppDelegate)?.newWindow(from: window); return true // ⌘N
+            case 13: window?.close(); return true             // ⌘W: the window, its shells with it
+            case 17, 40: newTab(); return true                // ⌘T, ⌘K
+            case 4: toggleCommands(); return true             // ⌘H
+            case 3: toggleFull(); return true                 // ⌘F
+            default: break
+            }
         }
-        if mods == .command && e.keyCode == 13 { // ⌘W: this one closes, its shell with it
-            window?.close()
-            return true
+        if e.keyCode == 48 && mods == .control { cycle(1); return true }              // ⌃Tab
+        if e.keyCode == 48 && mods == [.control, .shift] { cycle(-1); return true }   // ⌃⇧Tab
+        if mods == .shift && !programKeys {
+            switch e.keyCode {
+            case 126: cycle(-1); return true
+            case 125: cycle(1); return true
+            // ⇧← / ⇧→: the columns, while nothing is typed (else they choose letters)
+            case 123 where page?.input?.string.isEmpty ?? true: toColumn(favorite: true); return true
+            case 124 where page?.input?.string.isEmpty ?? true: toColumn(favorite: false); return true
+            default: break
+            }
         }
         // FULL: Esc brings the rest back (while a program runs in the shell, Esc is the program's)
         if full, e.keyCode == 53, mods.isEmpty, !(page?.busy ?? false) { toggleFull(); return true }

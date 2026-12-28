@@ -6,7 +6,7 @@
   <p><a href="https://getrespace.app/download/ReSpace.dmg">Download for Mac</a> · <a href="https://getrespace.app">getrespace.app</a> · <a href="https://ko-fi.com/artursavytskyi">Support</a></p>
 </div>
 
-**re: term** is a terminal that reads like a conversation: each command and its answer, one after another, in zsh, bash or fish, and every session kept to go on with later. Programs that want the screen or each key (vim, htop, python, ssh) get the whole window, and a chat with Claude, ChatGPT, Gemini or DeepSeek sits beside the shell.
+**re: term** is a terminal that reads like a conversation: each command and its answer, one after another, in zsh, in tabs as a browser has them, every tab kept to go on with later. Programs that want the screen or each key (vim, htop, python, ssh) get the whole window.
 
 <p align="center">
   <a href="https://getrespace.app">
@@ -26,10 +26,10 @@
 ## What it does
 
 - **Conversation**: Each command and its answer, one after another, read from the top.
-- **Shells**: zsh, bash or fish, chosen on the left; its name at the window's foot.
-- **Sessions**: Every session kept, to go on with later, or deleted with ⇧⌘⌫.
-- **Full screen**: vim, htop, python, ssh and the like take the whole window, keys and all.
-- **AI chat**: Claude, ChatGPT, Gemini or DeepSeek beside the shell, through their own programs.
+- **Tabs**: Each a shell of its own, kept between launches: favourites down the left edge, the others down the right one, a dash each.
+- **Commands**: ⌘H lists the tab's commands down its side; a click goes back to one.
+- **Full**: FULL (⇧⌘F) gives the terminal the whole window, the buttons gone.
+- **Programs**: vim, htop, python, ssh and the like take the whole window, keys and all.
 
 ## Part of re: space
 
@@ -51,37 +51,35 @@ Native Swift and AppKit. Runs on **macOS 13 Ventura or later**, on Apple silicon
 
 ## Keys
 
-**General**
+**Tabs**
 
 | Key | Does |
 | :--- | :--- |
 | ⌘N | new window |
-| ⇧⌘T / ⇧⌘C | TERM / CHAT |
+| ⌘T | new tab |
+| ⇧⌘W | close the tab |
+| ⇧⌘D | favourite |
+| ⇧↑ / ⇧↓ | the tab above / below |
+| ⇧← / ⇧→ | the favourites / the other tabs |
+| ⌃⇥ | next tab |
+| ⇧⌘↑ / ⇧⌘↓ | move the tab |
+| ⇧⌘⌫ | delete the tab |
+| ⌘H | the tab's commands |
 | ⇧⌘F | the whole window |
-| ⌘K | new conversation |
-| ⇧↑ / ⇧↓ | the conversation above / below |
-| ⇧⌘⌫ | delete the conversation |
+| ⇧⌘I | info |
 
-**TERM**
+**Term**
 
 | Key | Does |
 | :--- | :--- |
+| ↩ / ⇧↩ | run / new line |
 | ↑ / ↓ | the commands before |
 | ⇥ | complete |
 | ⌃C | stop / clear the line |
+| ⌃L | clear the tab |
 | ⌃D | end of input |
 | ⌃Z | suspend |
 | ⌘= / ⌘- / ⌘0 | text size |
-
-**CHAT**
-
-| Key | Does |
-| :--- | :--- |
-| ↩ | send |
-| ⇧↩ | new line |
-| ⇥ | the next provider |
-| Esc | stop the answer |
-| ↑ / ↓ | what was said before |
 
 With [re: desk](https://github.com/artyr1997/ReDesk) running, every key here can be set to your own in its keys sheet (⌘/).
 
@@ -96,7 +94,7 @@ With Xcode's command-line tools (Swift 5.9 or later) on macOS 13 or later:
 
 `build/ReTerm.app/Contents/MacOS/ReTerm --render <folder>` draws its views into pictures, from made-up data.
 
-Built with Swift Package Manager ([SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) 1.20.0); `build.sh` makes one universal app of the arm64 and x86_64 builds. The chat providers are their own command-line programs: `claude`, `codex`, `gemini`, or DeepSeek through Ollama; one not installed shows how to install it.
+Built with Swift Package Manager ([SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) 1.20.0); `build.sh` makes one universal app of the arm64 and x86_64 builds.
 
 How it is made, in detail: [docs/DETAILS.md](docs/DETAILS.md).
 

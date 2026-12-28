@@ -1,14 +1,14 @@
 import AppKit
 import SwiftTerm
 
-// TERM: the terminal as a conversation. Each command is a message (on the right), the shell's answer under
+// A tab: the terminal as a conversation. Each command is a message (on the right), the shell's answer under
 // it, written in its colours; the line to type is at the bottom (↑ ↓ the commands before, Tab completes).
-// The shell is zsh, bash or fish (chosen on the left column, its name at the window's foot) in a
-// pseudo-terminal, its marks (Resources/zsh, bash, fish) saying where each command starts and ends. A program that takes the whole screen (vim, htop, less…) has the whole column while it
-// runs; so does one that reads each key as it is pressed (python, node, ssh…: the terminal out of its line
-// mode), which then has the keys too, what it wrote so far with it, its answer kept as text when it ends. Another shell than zsh: a plain terminal. When the shell ends, the window closes.
-// Each session is kept (its commands and their answers as text): ⌘K starts a new one, the ones before are on
-// the left, each to go on with (the shell goes to where it was); ⇧↑ / ⇧↓ the one above / below.
+// The shell is zsh in a pseudo-terminal, its marks (Resources/zsh) saying where each command starts and ends.
+// A program that takes the whole screen (vim, htop, less…) has the whole column while it runs; so does one
+// that reads each key as it is pressed (python, node, ssh…: the terminal out of its line mode), which then has
+// the keys too, what it wrote so far with it, its answer kept as text when it ends. Without the marks: a plain
+// terminal. When the shell ends (exit), the tab closes. What was said is kept (its commands and their answers
+// as text), the shell starting again where it was when the tab is next looked at; ⌘H lists its commands.
 
 private final class Block {
     let id: Int
@@ -60,8 +60,6 @@ private final class Sink: TerminalDelegate {
 
 final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
     private let history = HistoryList()
-    override var modeWord: String { "TERM" }
-    override func nova() { newSession() }
     override var historyList: HistoryList? { history }
     override var transcript: Transcript? { talk }
     private let talkScroll: FadeScroll
@@ -77,7 +75,7 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
     override var input: InputBox? { mode != .plain && !full ? box : nil }
 
     private var process: LocalProcess?
-    private enum Mode { case starting, chat, plain }
+    private enum Mode { case starting, talk, plain }
     private var mode = Mode.starting
     private var running = false
     override var busy: Bool { running }
@@ -107,65 +105,20 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
     private static let sizes = (min: CGFloat(9), max: CGFloat(28), plain: CGFloat(14))
     private var fontSize: CGFloat = 14
 
-    // the shells to choose from: the first of each one's places found is the one run
-    private static let shells: [(id: String, name: String, paths: [String], hint: String)] = [
-        ("zsh", "zsh", ["/bin/zsh", "/opt/homebrew/bin/zsh", "/usr/local/bin/zsh"], ""),
-        ("bash", "bash", ["/opt/homebrew/bin/bash", "/usr/local/bin/bash", "/bin/bash"], "brew install bash"),
-        ("fish", "fish", ["/opt/homebrew/bin/fish", "/usr/local/bin/fish", "/usr/bin/fish"], "brew install fish"),
-    ]
-    private static func path(of shell: String) -> String? {
-        shells.first { $0.id == shell }?.paths.first { FileManager.default.isExecutableFile(atPath: $0) }
-    }
-    /// how many shells this window started
+    /// zsh: the first of its places found
+    private static let zsh = ["/bin/zsh", "/opt/homebrew/bin/zsh", "/usr/local/bin/zsh"].first { FileManager.default.isExecutableFile(atPath: $0) } ?? "/bin/zsh"
+    /// how many shells this tab started
     private var launches = 0
-    /// the shell chosen (kept); at first the user's own, if it is one of them
-    private var shellId: String = {
-        if let kept = Saved.get("shell")?.trimmingCharacters(in: .whitespacesAndNewlines), shells.contains(where: { $0.id == kept }) { return kept }
-        let own = ((ProcessInfo.processInfo.environment["SHELL"] ?? "") as NSString).lastPathComponent
-        return shells.contains { $0.id == own } ? own : "zsh"
-    }()
 
-    private func refreshChoices() {
-        setChoices(Self.shells.map { Choice(id: $0.id, name: $0.name, ready: Self.path(of: $0.id) != nil, hint: $0.hint) }, chosen: shellId)
-    }
-
-    /// a shell chosen on the left: this one ends (its session kept on the left), the new one begins a session
-    private func useShell(_ id: String) {
-        guard let c = choices.items.first(where: { $0.id == id }) else { return }
-        guard c.ready else { return sayNotInstalled(c) }
-        guard id != shellId else { return box.focus() }
-        shellId = id
-        Saved.set("shell", id)
-        refreshChoices()
-        keysWatch?.invalidate()
-        keysWatch = nil
-        if full { leaveFull() }
-        keepSession()
-        let old = process
-        process = nil
-        if let old, old.running { kill(old.shellPid, SIGHUP) }
-        blocks = []
-        sessionId = Date().timeIntervalSince1970 * 1000
-        started = sessionId
-        past = stored()
-        mode = .starting
-        ready = false
-        running = false
-        startup = ""
-        pending = ""
-        held = []
-        screen.getTerminal().resetToInitialState()
-        launch()
-        render(stick: true)
-        refreshHistory()
-        needsLayout = true
-        box.focus()
-    }
-
-    // the sessions: this one, live, and the ones before
-    private var sessionId = Date().timeIntervalSince1970 * 1000
-    private var started = Date().timeIntervalSince1970 * 1000
-    private var past: [[String: Any]] = []
+    /// the tab's session: what it said, kept under its id
+    private let sessionId: Double
+    private var started: Double
+    /// kept between launches (the first window's tabs)
+    private let keeps: Bool
+    /// what it said changed its name (the first command)
+    var onTitle: (() -> Void)?
+    /// its shell ended
+    var onEnded: (() -> Void)?
 
     /// --render: the user's own zsh files (and history) left alone, a folder of its own in their place
     static var userFiles: String?
@@ -176,17 +129,38 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
     private var held: [UInt8] = []
     private var redraw: DispatchWorkItem?
 
-    override init(frame: NSRect) {
+    init(id: Double, session: [String: Any]?, keeps: Bool) {
         (talkScroll, talk) = Transcript.make()
         screen = TerminalScreen(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
-        super.init(frame: frame)
+        sessionId = id
+        started = session?["started"] as? Double ?? id
+        self.keeps = keeps
+        super.init(frame: .zero)
+        if let session {
+            blocks = ((session["blocks"] as? [[String: Any]]) ?? []).map { k in
+                let b = Block(id: nextId, command: k["command"] as? String)
+                nextId += 1
+                b.html = k["html"] as? String ?? ""
+                b.status = k["status"] as? Int
+                b.fullscreen = k["fullscreen"] as? Bool ?? false
+                return b
+            }
+            let at = session["place"] as? String ?? ""
+            let folder = session["cwd"] as? String ?? (at.hasPrefix("~") ? home + at.dropFirst() : at)
+            var dir: ObjCBool = false
+            if !folder.isEmpty, FileManager.default.fileExists(atPath: folder, isDirectory: &dir), dir.boolValue { cwd = folder }
+        }
         if let n = Saved.get("font-size").flatMap({ Double($0.trimmingCharacters(in: .whitespacesAndNewlines)) }), n >= 9, n <= 28 {
             fontSize = CGFloat(n)
         }
         addSubview(title)
-        history.pick = { [weak self] id in self?.pick(id) }
-        choices.pick = { [weak self] id in self?.useShell(id) }
-        history.remove = { [weak self] id in self?.deleteSession(id) }
+        // the commands typed: a click glides the conversation to one
+        history.pick = { [weak self] id in if let i = Int(id) { self?.turns.go(i) } }
+        turns.changed = { [weak self] in
+            guard let self else { return }
+            self.history.items = self.turns.words.enumerated().map { Item(id: String($0.offset), title: $0.element) }
+            self.history.shown = self.turns.marked.map(String.init)
+        }
         addSubview(history)
         talk.onWidth = { [weak self] _ in self?.render() }
         addSubview(talkScroll)
@@ -210,7 +184,6 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
         screen.optionAsMetaKey = false
         screen.isHidden = true
         addSubview(screen)
-        past = stored()
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -220,16 +193,15 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
     override func start() {
         layoutSubtreeIfNeeded()
         tick("  term: laid out")
-        refreshChoices()
         launch()
+        render(stick: true)
     }
 
-    /// the shell chosen, started in a pseudo-terminal with ReTerm's marks
+    /// zsh, started in a pseudo-terminal with ReTerm's marks
     private func launch() {
-        if Self.path(of: shellId) == nil { shellId = "zsh" }
-        commands = shellId == "bash" ? bashHistory() : shellId == "fish" ? fishHistory() : zshHistory()
+        commands = zshHistory()
         tick("  term: history read")
-        let shell = Self.path(of: shellId) ?? "/bin/zsh"
+        let shell = Self.zsh
         var env = ProcessInfo.processInfo.environment
         env["TERM"] = "xterm-256color"
         env["COLORTERM"] = "truecolor"
@@ -238,18 +210,10 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
         if (env["LANG"] ?? "").isEmpty { env["LANG"] = "en_US.UTF-8" }
         env["SHELL"] = shell
         var marked = false
-        var args = ["-l"]
-        if shellId == "zsh", let dir = zshFiles() {
+        let args = ["-l"]
+        if let dir = zshFiles() {
             env["RETERM_USER_ZDOTDIR"] = Self.userFiles ?? env["ZDOTDIR"].flatMap { $0.isEmpty ? nil : $0 } ?? home
             env["ZDOTDIR"] = dir
-            marked = true
-        } else if shellId == "bash", let rc = shellFile("bash", "bashrc") {
-            // its own rc file reads the login files, then the marks
-            args = ["--rcfile", rc, "-i"]
-            env["BASH_SILENCE_DEPRECATION_WARNING"] = "1"
-            marked = true
-        } else if shellId == "fish", let file = shellFile("fish", "reterm.fish") {
-            args = ["-l", "-i", "-C", "source '\(file)'"]
             marked = true
         }
         let p = LocalProcess(delegate: self, dispatchQueue: .main)
@@ -264,17 +228,6 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
                 if self?.launches == launch { self?.plainTerminal() }
             }
         }
-    }
-
-    /// ReTerm's file for bash or fish (Resources/<shell>/<name>), where the shell can read it
-    private func shellFile(_ shell: String, _ name: String) -> String? {
-        guard let src = Bundle.main.url(forResource: name, withExtension: nil, subdirectory: shell),
-              let text = try? String(contentsOf: src, encoding: .utf8) else { return nil }
-        let dir = Saved.dir.appendingPathComponent(shell)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let file = dir.appendingPathComponent(name)
-        try? text.write(to: file, atomically: true, encoding: .utf8)
-        return file.path
     }
 
     /// ReTerm's zsh files: the user's own are read through them, and the marks around each command added
@@ -311,11 +264,11 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
     private func send(_ text: String) { send(Array(text.utf8)) }
 
     func processTerminated(_ source: LocalProcess, exitCode: Int32?) {
-        // the shell ended: the window closes (not a shell ended for another one chosen)
+        // the shell ended (exit): the tab closes
         DispatchQueue.main.async { [weak self] in
             guard let self, let p = self.process, p === source else { return }
             self.process = nil
-            self.window?.close()
+            self.onEnded?()
         }
     }
 
@@ -379,7 +332,7 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
             if kind == "A" {
                 tick("  term: shell ready (its first prompt)")
                 if mode == .starting {
-                    mode = .chat
+                    mode = .talk
                     startup = ""
                     needsLayout = true
                     if active { box.focus() }
@@ -560,7 +513,7 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
         block.status = status
         block.live = nil
         let words = (block.command ?? "").trimmingCharacters(in: .whitespaces)
-        if words == "clear" || words == "reset" { newSession() } else { keepSession() }
+        if words == "clear" || words == "reset" { clearTab() } else { keepSession() }
         render(stick: true)
         if active { box.focus() }
     }
@@ -630,8 +583,11 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
 
     private func render(stick: Bool = false) {
         talk.set(pieces().all, stick: stick)
-        title.stringValue = sessionTitle(blocks.map(\.command), place)
-        refreshHistory()
+        let name = tabTitle
+        if title.stringValue != name {
+            title.stringValue = name
+            onTitle?()
+        }
     }
 
     /// the live answer only, as it comes
@@ -644,7 +600,7 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
         whereLabel.stringValue = place + (running ? " ⋯" : "")
     }
 
-    // ── the sessions ──
+    // ── what the tab said, kept ──
 
     private func stored() -> [[String: Any]] {
         (Saved.json("sessions") as? [[String: Any]]) ?? []
@@ -658,8 +614,10 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
         return ["command": b.command as Any, "html": html, "status": b.status as Any, "fullscreen": b.fullscreen]
     }
 
-    /// this session written over what is kept (the other windows' sessions kept too)
+    /// this tab's session written over what is kept (the other tabs' kept too); the oldest's answers let go
+    /// first when there is too much
     private func keepSession() {
+        guard keeps else { return }
         let done = blocks.filter { $0.live == nil && ($0.command != nil || !$0.html.isEmpty) }
         var all = stored().filter { ($0["id"] as? Double) != sessionId }
         if done.contains(where: { $0.command != nil }) {
@@ -667,105 +625,39 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
                         "blocks": done.map(kept)], at: 0)
         }
         all.sort { ($0["last"] as? Double ?? 0) > ($1["last"] as? Double ?? 0) }
-        all = Array(all.prefix(100))
         func size(_ a: [[String: Any]]) -> Int { (try? JSONSerialization.data(withJSONObject: a))?.count ?? 0 }
-        while all.count > 1 && size(all) > 2_500_000 { all.removeLast() }
+        while all.count > 1 && size(all) > 4_000_000 { all.removeLast() }
         Saved.setJSON("sessions", all)
-        past = all.filter { ($0["id"] as? Double) != sessionId }
-        refreshHistory()
     }
 
-    /// ⌘K: this session kept on the left, a new one begun (a command running goes on in it)
-    private func newSession() {
-        if !blocks.contains(where: { $0.command != nil }) { return box.focus() }
-        keepSession()
+    /// ⌃L, clear: what the tab said cleared (a command running goes on)
+    private func clearTab() {
         blocks = blocks.filter { $0.live != nil }
-        sessionId = Date().timeIntervalSince1970 * 1000
-        started = sessionId
-        past = stored().filter { ($0["id"] as? Double) != sessionId }
+        keepSession()
         render(stick: true)
         box.focus()
     }
 
-    private func sessionTitle(_ commands: [String?], _ at: String) -> String {
+    /// the tab's name: its first command, or where it is
+    var tabTitle: String { Self.sessionTitle(blocks.map(\.command), place) }
+
+    /// a tab kept but not looked at yet: its name from what is kept
+    static func title(of session: [String: Any]?) -> String {
+        let cmds = ((session?["blocks"] as? [[String: Any]]) ?? []).map { $0["command"] as? String }
+        return sessionTitle(cmds, session?["place"] as? String ?? "~")
+    }
+
+    private static func sessionTitle(_ commands: [String?], _ at: String) -> String {
         let first = commands.compactMap { $0 }.first ?? (at.isEmpty ? "~" : at)
         let line = String((first.components(separatedBy: "\n").first ?? "").prefix(80))
         return plain(line.isEmpty ? "~" : line)
     }
 
-    private var listed: [(id: Double, started: Double, title: String, hint: String)] {
-        var all = [(sessionId, started, sessionTitle(blocks.map(\.command), place), place)]
-        for p in past {
-            let cmds = ((p["blocks"] as? [[String: Any]]) ?? []).map { $0["command"] as? String }
-            let at = p["place"] as? String ?? ""
-            all.append((p["id"] as? Double ?? 0, p["started"] as? Double ?? 0, sessionTitle(cmds, at), "\(when(p["started"] as? Double ?? 0)) · \(at)"))
-        }
-        return all.sorted { $0.1 > $1.1 }
-    }
+    /// how many commands it has said
+    var commandCount: Int { blocks.filter { $0.command != nil }.count }
 
-    private func refreshHistory() {
-        let fresh = !blocks.contains { $0.command != nil }
-        history.items = listed.filter { $0.id != sessionId || !fresh }.map { Item(id: String($0.id), title: $0.title, hint: $0.hint) }
-        history.shown = String(sessionId)
-    }
-
-    /// a session before, gone on with: its commands and answers here again, the shell where it was
-    private func pick(_ id: String) {
-        guard let n = Double(id), let session = past.first(where: { ($0["id"] as? Double) == n }) else { return box.focus() }
-        keepSession()
-        let runningBlocks = blocks.filter { $0.live != nil }
-        blocks = ((session["blocks"] as? [[String: Any]]) ?? []).map { k in
-            let b = Block(id: nextId, command: k["command"] as? String)
-            nextId += 1
-            b.html = k["html"] as? String ?? ""
-            b.status = k["status"] as? Int
-            b.fullscreen = k["fullscreen"] as? Bool ?? false
-            return b
-        } + runningBlocks
-        sessionId = n
-        started = session["started"] as? Double ?? n
-        past = stored().filter { ($0["id"] as? Double) != sessionId }
-        let at = session["place"] as? String ?? ""
-        let folder = session["cwd"] as? String ?? (at.hasPrefix("~") ? home + at.dropFirst() : at)
-        // a cd of its own, with no message (its answer, none, not kept)
-        if !folder.isEmpty && folder != cwd && !running && mode == .chat { send(" cd '" + folder.replacingOccurrences(of: "'", with: "'\\''") + "'\r") }
-        render(stick: true)
-        box.focus()
-    }
-
-    /// A session deleted (⇧⌘⌫, or a right click on it on the left): gone from the left and from what is kept.
-    /// This one deleted: its commands and answers cleared (the shell, and a command running, go on), and the
-    /// session under it shown (the one above if it was the last; none left, a new one)
-    private func deleteSession(_ id: String) {
-        guard let n = Double(id) else { return }
-        let before = listed.map(\.id)
-        Saved.setJSON("sessions", stored().filter { ($0["id"] as? Double) != n })
-        guard n == sessionId else {
-            past = stored().filter { ($0["id"] as? Double) != sessionId }
-            refreshHistory()
-            return box.focus()
-        }
-        blocks = blocks.filter { $0.live != nil }
-        sessionId = Date().timeIntervalSince1970 * 1000
-        started = sessionId
-        past = stored()
-        let left = before.filter { $0 != n }
-        if let at = before.firstIndex(of: n), !left.isEmpty {
-            pick(String(left[min(at, left.count - 1)]))
-        } else {
-            render(stick: true)
-            refreshHistory()
-            box.focus()
-        }
-    }
-
-    /// ⇧↑ / ⇧↓: the session above / below on the left
-    private func step(_ by: Int) {
-        let all = listed
-        guard let at = all.firstIndex(where: { $0.id == sessionId }) else { return }
-        let next = all[min(all.count - 1, max(0, at + by))]
-        if next.id != sessionId { pick(String(next.id)) }
-    }
+    /// a program has the terminal's keys (vim, python…), or the terminal is a plain one
+    var programHasKeys: Bool { full || mode == .plain }
 
     // ── the line to type ──
 
@@ -785,8 +677,7 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
         box.string = ""
         hints([])
         // more than a line: pasted whole, run as one
-        // bash (3.2, macOS's) knows no bracketed paste: its lines one after another
-        send(text.contains("\n") && shellId != "bash" ? "\u{1b}[200~\(text)\u{1b}[201~\r" : text + "\r")
+        send(text.contains("\n") ? "\u{1b}[200~\(text)\u{1b}[201~\r" : text + "\r")
         render(stick: true)
     }
 
@@ -844,13 +735,8 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
             if isRunning || box.string.isEmpty { send([0x04]) }
         case (6, .control) where isRunning: // ⌃Z
             send([0x1a])
-        case (37, .control), (40, .command): // ⌃L, ⌘K
-            newSession()
-        case (51, [.command, .shift]): // ⇧⌘⌫: this session deleted
-            guard blocks.contains(where: { $0.command != nil }) else { return false }
-            deleteSession(String(sessionId))
-        case (126, .shift): step(-1)
-        case (125, .shift): step(1)
+        case (37, .control): // ⌃L
+            clearTab()
         case (126, []) where box.caretOnFirstLine:
             guard !commands.isEmpty else { return false }
             if historyAt < 0 {
@@ -908,12 +794,6 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
             let mods = e.modifierFlags.intersection([.command, .control, .option, .shift])
             if mods == .command, [24, 27, 29].contains(e.keyCode) { return typed(e) }
         }
-        // ⇧↑ / ⇧↓ from anywhere in the page
-        let mods = e.modifierFlags.intersection([.command, .control, .option, .shift])
-        if mods == .shift && (e.keyCode == 126 || e.keyCode == 125) && !full && mode == .chat && !box.focused {
-            step(e.keyCode == 126 ? -1 : 1)
-            return true
-        }
         return false
     }
 
@@ -925,7 +805,7 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
         super.layout()
         layoutTitle()
         let A = area
-        history.isHidden = list == 0
+        history.isHidden = list == 0 || bare
         history.frame = historyFrame
         let column = self.column
         box.maxHeight = bounds.height * 0.4
@@ -949,7 +829,7 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
         screen.isHidden = !showScreen
         if showScreen != screenShown {
             screenShown = showScreen
-            for v in [talkScroll, box, whereLabel, hintsLabel, history, title, search, modeName] as [NSView] {
+            for v in [talkScroll, box, whereLabel, hintsLabel, history, title] as [NSView] {
                 v.alphaValue = showScreen ? 0 : 1
             }
         }

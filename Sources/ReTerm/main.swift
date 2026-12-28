@@ -1,6 +1,6 @@
 import AppKit
 
-// ReTerm: the shell, people and an LLM, each as a conversation. A native Mac app on the ReSpace desk.
+// ReTerm: the shell (zsh) as a conversation, in tabs. A native Mac app on the ReSpace desk.
 
 let launched = Date()
 func tick(_ what: String) { if ProcessInfo.processInfo.environment["RETERM_TIMING"] != nil { FileHandle.standardError.write("\(Int(Date().timeIntervalSince(launched) * 1000)) ms  \(what)\n".data(using: .utf8)!) } }
@@ -13,14 +13,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Hints.start()
         // keys of one's own, as set in ReDesk's keys popup (⌘/)
         OwnKeys.start(app: "ReTerm", standard: [
-            "newWindow": .init(45, "n"), "term": .init(17, "t", [.command, .shift]), "chat": .init(8, "c", [.command, .shift]),
-            "wholeWindow": .init(3, "f", [.command, .shift]), "newConversation": .init(40, "k"), "conversationUp": .init(126, "\u{F700}", .shift),
-            "conversationDown": .init(125, "\u{F701}", .shift), "deleteConversation": .init(51, "\u{7F}", [.command, .shift]), "up": .init(126, "\u{F700}", []),
-            "down": .init(125, "\u{F701}", []), "tab": .init(48, "\t", []), "stop": .init(8, "c", .control),
-            "end": .init(2, "d", .control), "suspend": .init(6, "z", .control), "bigger": .init(24, "="),
-            "smaller": .init(27, "-"), "actualSize": .init(29, "0"), "send": .init(36, "\r", []),
-            "newLine": .init(36, "\r", .shift), "esc": .init(53, "\u{1B}", []),
+            "newWindow": .init(45, "n"), "newTab": .init(17, "t"), "closeTab": .init(13, "w", [.command, .shift]),
+            "favourite": .init(2, "d", [.command, .shift]), "info": .init(34, "i", [.command, .shift]),
+            "commands": .init(4, "h"), "wholeWindow": .init(3, "f", [.command, .shift]),
+            "tabUp": .init(126, "\u{F700}", .shift), "tabDown": .init(125, "\u{F701}", .shift),
+            "favourites": .init(123, "\u{F702}", .shift), "others": .init(124, "\u{F703}", .shift),
+            "nextTab": .init(48, "\t", .control), "deleteTab": .init(51, "\u{7F}", [.command, .shift]),
             "moveUp": .init(126, "\u{F700}", [.command, .shift]), "moveDown": .init(125, "\u{F701}", [.command, .shift]),
+            "up": .init(126, "\u{F700}", []), "down": .init(125, "\u{F701}", []), "tab": .init(48, "\t", []),
+            "stop": .init(8, "c", .control), "clear": .init(37, "l", .control), "end": .init(2, "d", .control),
+            "suspend": .init(6, "z", .control), "bigger": .init(24, "="), "smaller": .init(27, "-"), "actualSize": .init(29, "0"),
+            "send": .init(36, "\r", []), "newLine": .init(36, "\r", .shift), "esc": .init(53, "\u{1B}", []),
         ])
         tick("did finish launching")
         NSApp.appearance = NSAppearance(named: .darkAqua)
@@ -68,7 +71,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func menu() -> NSMenu {
         let bar = NSMenu()
         let app = NSMenu()
-        app.addItem(withTitle: "Hide ReTerm", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        // ⌘H is the tab's commands here, not Hide
+        app.addItem(withTitle: "Hide ReTerm", action: #selector(NSApplication.hide(_:)), keyEquivalent: "")
         let others = app.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
         others.keyEquivalentModifierMask = [.command, .option]
         app.addItem(.separator())
