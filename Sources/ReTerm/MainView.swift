@@ -85,11 +85,13 @@ class ModePage: Flipped {
     }
 }
 
-/// a tab: its shell's page once it has been looked at, its place in its column
+/// a tab: its shell's page once it has been looked at, the window it is in, its place in its column
 final class Tab {
     let id: Double
     var favorite: Bool
     var page: TermPage?
+    /// the window's view its page is in now
+    weak var holder: MainView?
 
     init(id: Double, favorite: Bool) {
         self.id = id
@@ -97,12 +99,50 @@ final class Tab {
     }
 }
 
+/// The tabs, every window's the same: each window shows them all down its columns and one of them; a tab
+/// taken up in another window moves there, its shell with it. Kept between launches.
+enum Tabs {
+    static var all: [Tab] = []
+    static let changed = Notification.Name("ReTerm.tabs")
+    private static var loaded = false
+    /// the one shown last (where the app opens again)
+    static var last: Double?
+
+    static func load() {
+        guard !loaded else { return }
+        loaded = true
+        let sessions = (Saved.json("sessions") as? [[String: Any]]) ?? []
+        let said = Set(sessions.compactMap { $0["id"] as? Double })
+        if let saved = Saved.json("tabs") as? [String: Any] {
+            last = saved["active"] as? Double
+            all = ((saved["tabs"] as? [[String: Any]]) ?? []).compactMap { d in
+                (d["id"] as? Double).map { Tab(id: $0, favorite: d["favorite"] as? Bool ?? false) }
+            }
+            // a tab that never said anything, not a favourite, is not kept (but the one shown last)
+            all.removeAll { !$0.favorite && !said.contains($0.id) && $0.id != last }
+        } else {
+            // the sessions kept before there were tabs: each a tab, the oldest at the top
+            all = said.sorted().map { Tab(id: $0, favorite: false) }
+            last = all.last?.id
+        }
+    }
+
+    static func keep() {
+        var d: [String: Any] = ["tabs": all.map { ["id": $0.id, "favorite": $0.favorite] }]
+        if let last { d["active"] = last }
+        Saved.setJSON("tabs", d)
+        NotificationCenter.default.post(name: changed, object: nil)
+    }
+
+    static func tab(_ id: Double?) -> Tab? { all.first { $0.id == id } }
+}
+
 final class MainView: Flipped {
-    /// the first window keeps its tabs between launches; those ⌘N opens start with a tab of their own and keep nothing
-    let isMain: Bool
+    /// the first window opens on the tab shown last; those ⌘N opens on a new one
+    private let isMain: Bool
     private static var mainTaken = false
 
-    private(set) var tabs: [Tab] = []
+    private var tabs: [Tab] { Tabs.all }
     private var active: Double?
     private var favorites: [Tab] { tabs.filter(\.favorite) }
     private var others: [Tab] { tabs.filter { !$0.favorite } }
@@ -151,6 +191,7 @@ final class MainView: Flipped {
         addSubview(right)
         addSubview(strip)
         addSubview(marks)
+        NotificationCenter.default.addObserver(forName: Tabs.changed, object: nil, queue: .main) { [weak self] _ in self?.refresh() }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -158,54 +199,67 @@ final class MainView: Flipped {
     // ── at the start, and kept ──
 
     func start() {
-        if isMain, let saved = Saved.json("tabs") as? [String: Any] {
-            tabs = ((saved["tabs"] as? [[String: Any]]) ?? []).compactMap { d in
-                (d["id"] as? Double).map { Tab(id: $0, favorite: d["favorite"] as? Bool ?? false) }
-            }
-            if let a = saved["active"] as? Double, tabs.contains(where: { $0.id == a }) { active = a }
-        } else if isMain {
-            // the sessions kept before there were tabs: each a tab, the oldest at the top
-            let sessions = (Saved.json("sessions") as? [[String: Any]]) ?? []
-            tabs = sessions.compactMap { $0["id"] as? Double }.sorted().map { Tab(id: $0, favorite: false) }
-            active = tabs.last?.id
-        }
-        if let a = active { activate(a) } else if let last = tabs.last { activate(last.id) } else { newTab() }
+        Tabs.load()
+        if isMain, let a = Tabs.last, Tabs.tab(a) != nil { activate(a) } else { newTab() }
     }
 
     private func keep() {
         Saved.setJSON("view", ["full": full, "commands": commandsShown])
-        guard isMain else { return }
-        var d: [String: Any] = ["tabs": tabs.map { ["id": $0.id, "favorite": $0.favorite] }]
-        if let active { d["active"] = active }
-        Saved.setJSON("tabs", d)
+        Tabs.last = active
+        Tabs.keep()
     }
 
     // ── the tabs ──
 
-    /// a tab shown: its shell started the first time it is looked at
+    /// a tab shown: its shell started the first time it is looked at; shown in another window, it comes here
+    /// (that window shows another)
     func activate(_ id: Double) {
-        guard let tab = tabs.first(where: { $0.id == id }) else { return }
+        guard let tab = Tabs.tab(id) else { return }
         closePopup()
+        if let other = tab.holder, other !== self { other.giveUp(tab) }
         active = id
-        let page = tab.page ?? makePage(tab)
-        for t in tabs where t !== tab { t.page?.active = false }
+        let page: TermPage
+        if let p = tab.page {
+            page = p
+            if p.superview !== self {
+                p.removeFromSuperview()
+                p.main = self
+                addSubview(p, positioned: .below, relativeTo: favo)
+            }
+        } else {
+            page = makePage(tab)
+        }
+        tab.holder = self
+        for t in tabs where t !== tab && t.holder === self { t.page?.active = false }
         layoutPages()
+        page.active = false
         page.active = true
         keep()
-        refresh()
+    }
+
+    /// this window's tab taken up in another one: here the one next to it not shown elsewhere, or a new one
+    private func giveUp(_ tab: Tab) {
+        tab.page?.active = false
+        tab.holder = nil
+        guard active == tab.id else { return }
+        active = nil
+        let order = favorites + others
+        let at = order.firstIndex { $0 === tab } ?? 0
+        let free = order.indices.sorted { abs($0 - at) < abs($1 - at) }.map { order[$0] }.first { $0 !== tab && ($0.holder == nil || $0.holder === self) }
+        if let free { activate(free.id) } else { newTab() }
     }
 
     private func makePage(_ tab: Tab) -> TermPage {
         let session = ((Saved.json("sessions") as? [[String: Any]]) ?? []).first { ($0["id"] as? Double) == tab.id }
-        let page = TermPage(id: tab.id, session: session, keeps: isMain)
+        let page = TermPage(id: tab.id, session: session, keeps: true)
         page.main = self
         page.autoresizingMask = [.width, .height]
         page.isHidden = true
-        page.onTitle = { [weak self] in self?.refresh() }
-        page.onEnded = { [weak self, weak tab] in
+        page.onTitle = { NotificationCenter.default.post(name: Tabs.changed, object: nil) }
+        page.onEnded = { [weak tab] in
             // its shell ended (exit): the tab closes
-            guard let self, let tab else { return }
-            self.closeTab(tab.id)
+            guard let tab else { return }
+            (tab.holder ?? (NSApp.keyWindow as? TermWindow)?.main)?.closeTab(tab.id)
         }
         addSubview(page, positioned: .below, relativeTo: favo)
         tab.page = page
@@ -217,40 +271,43 @@ final class MainView: Flipped {
     /// NOVA (⌘T, ⌘K): a new tab at the foot of the right column, its shell in the home folder
     func newTab() {
         let id = max(Date().timeIntervalSince1970 * 1000, (tabs.map(\.id).max() ?? 0) + 1)
-        tabs.append(Tab(id: id, favorite: false))
+        Tabs.all.append(Tab(id: id, favorite: false))
         activate(id)
     }
 
     /// ⇧⌘W: the tab's shell ends. Another tab goes (what it said forgotten); a favourite stays, what it said
     /// kept, its shell starting again when it is next looked at.
     func closeTab(_ id: Double?, remove: Bool = false) {
-        guard let tab = tabs.first(where: { $0.id == id }) else { return }
+        guard let tab = Tabs.tab(id) else { return }
+        // shown in another window: that one shows another
+        if let other = tab.holder, other !== self { return other.closeTab(id, remove: remove) }
         let list = tab.favorite ? favorites : others
         let at = list.firstIndex { $0 === tab } ?? 0
-        let neighbour = at + 1 < list.count ? list[at + 1] : at > 0 ? list[at - 1] : nil
+        let free = { (t: Tab?) in t.flatMap { $0.holder == nil || $0.holder === self ? $0 : nil } }
+        let neighbour = free(at + 1 < list.count ? list[at + 1] : nil) ?? free(at > 0 ? list[at - 1] : nil)
         if let page = tab.page {
             if tab.favorite && !remove { page.leave() }
             page.end()
             page.removeFromSuperview()
             tab.page = nil
         }
+        tab.holder = nil
         if !tab.favorite || remove {
-            tabs.removeAll { $0 === tab }
-            if isMain { Saved.setJSON("sessions", ((Saved.json("sessions") as? [[String: Any]]) ?? []).filter { ($0["id"] as? Double) != tab.id }) }
+            Tabs.all.removeAll { $0 === tab }
+            Saved.setJSON("sessions", ((Saved.json("sessions") as? [[String: Any]]) ?? []).filter { ($0["id"] as? Double) != tab.id })
         }
         if active == tab.id {
             active = nil
-            if let n = neighbour ?? (tab.favorite ? others.last : favorites.last) { activate(n.id) } else { newTab() }
+            let other = (tab.favorite ? others : favorites).last { $0.holder == nil }
+            if let n = neighbour ?? other { activate(n.id) } else { newTab() }
         }
         keep()
-        refresh()
     }
 
     func toggleFavorite(_ id: Double?) {
-        guard let tab = tabs.first(where: { $0.id == id }) else { return }
+        guard let tab = Tabs.tab(id) else { return }
         tab.favorite.toggle()
         keep()
-        refresh()
     }
 
     /// ⇧↑ / ⇧↓, ⌃Tab: the tab above / below, the favourites first, round the end
@@ -276,9 +333,8 @@ final class MainView: Flipped {
         guard let c = current else { return }
         let column = tabs.indices.filter { tabs[$0].favorite == c.favorite }
         guard let at = column.firstIndex(where: { tabs[$0].id == c.id }), column.indices.contains(at + d) else { return }
-        tabs.swapAt(column[at], column[at + d])
+        Tabs.all.swapAt(column[at], column[at + d])
         keep()
-        refresh()
     }
 
     private func pickIn(favorite: Bool, _ i: Int) {
@@ -337,8 +393,16 @@ final class MainView: Flipped {
         needsLayout = true
     }
 
-    func leave() { tabs.forEach { $0.page?.leave() } }
-    func end() { tabs.forEach { $0.page?.end() } }
+    /// this window's tabs: what they said kept; their shells end with the window (the tabs stay, to go on with)
+    func leave() { tabs.filter { $0.holder === self }.forEach { $0.page?.leave() } }
+    func end() {
+        for t in tabs where t.holder === self {
+            t.page?.end()
+            t.page?.removeFromSuperview()
+            t.page = nil
+            t.holder = nil
+        }
+    }
 
     func focusChanged(_ focused: Bool) {
         marks.focused = focused
@@ -408,7 +472,7 @@ final class MainView: Flipped {
             let top = Spacing.innerTop(H)
             area = NSRect(x: side, y: top, width: max(0, W - side * 2), height: max(0, H - top * 2))
         }
-        for t in tabs {
+        for t in tabs where t.holder === self {
             guard let p = t.page else { continue }
             p.area = area
             p.list = list

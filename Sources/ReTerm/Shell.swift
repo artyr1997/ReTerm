@@ -252,6 +252,23 @@ final class TerminalScreen: TerminalView {
     /// the Mac's keys a terminal on it is expected to know (TermPage.key): ⌘← ⌘→ ⌘⌫ ⌘K
     var sendBytes: (([UInt8]) -> Void)?
 
+    // no scroll bar beside a program's screen (top, cmatrix…): none at all, its room the terminal's too
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        hideScroller()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        hideScroller()
+        super.layout()
+    }
+
+    private func hideScroller() {
+        for case let bar as NSScroller in subviews where !bar.isHidden { bar.isHidden = true }
+    }
+
     func macKey(_ event: NSEvent) -> Bool {
         let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
         guard mods == .command else { return false }
