@@ -118,7 +118,8 @@ final class Root: Flipped {
 /// In the corner where macOS has its buttons: the app's sign (its kanji) while this window is the focused one,
 /// and P while ReDesk has it pinned (⌃⌥P), under the sign or in its place.
 final class Marks: Flipped {
-    static let sign = Bundle.main.image(forResource: "sign")
+    /// the app's sign, written in the buttons' letters
+    static let sign = "火"
     var focused = true { didSet { needsDisplay = true } }
     var pinned = false { didSet { needsDisplay = true } }
 
@@ -126,9 +127,10 @@ final class Marks: Flipped {
         let ink = NSColor(white: 1, alpha: 0.8 * 0.9)
         var y: CGFloat = 0
         if focused {
-            // the app's own sign (its kanji), as large as the diamond was
-            Marks.sign?.draw(in: NSRect(x: -1, y: -1, width: 15, height: 15), from: .zero, operation: .sourceOver,
-                             fraction: 0.8 * 0.9, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+            // the app's own sign (its kanji) in the buttons' letters, as large as the diamond was
+            let s = attributed(Marks.sign, Fonts.buttons(13), ink)
+            let size = s.size()
+            s.draw(at: NSPoint(x: (13 - size.width) / 2, y: (13 - size.height) / 2))
             y = 13 + 6
         }
         if pinned {
