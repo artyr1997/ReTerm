@@ -11,7 +11,9 @@ class ModePage: Flipped {
     weak var main: MainView?
     /// where the conversation is, and how wide its commands' list (0: none)
     var area: NSRect = .zero
+    /// the commands' list's width (0: not shown), and how far the line between it and the conversation keeps from each
     var list: CGFloat = 0
+    var gap: CGFloat = 20
     var small = false
     /// FULL: the conversation alone, nothing round it
     var bare = false
@@ -58,12 +60,16 @@ class ModePage: Flipped {
 
     /// the commands' place: on the left of the area
     var historyFrame: NSRect {
-        Spacing.side(NSRect(x: area.minX, y: area.minY, width: max(0, list - 40), height: area.height), bounds.width)
+        Spacing.side(NSRect(x: area.minX, y: area.minY, width: max(0, list), height: area.height), bounds.width)
     }
 
-    /// where the conversation goes: right of the commands' list
+    /// where the line between them stands
+    var lineX: CGFloat { area.minX + list + gap }
+
+    /// where the conversation goes: right of the commands' list, beyond the line
     var column: NSRect {
-        Spacing.side(NSRect(x: area.minX + list, y: area.minY, width: max(0, area.width - list), height: area.height), bounds.width)
+        let room = list > 0 ? list + 2 * gap : 0
+        return Spacing.side(NSRect(x: area.minX + room, y: area.minY, width: max(0, area.width - room), height: area.height), bounds.width)
     }
 
     func layoutTitle() {
@@ -157,6 +163,12 @@ final class MainView: Flipped {
     private let right = DashColumn()
     private let marks = Marks()
     private let strip = DragStrip()
+    /// ⌘H: the line between the commands and the conversation, left of the middle until it is moved
+    private lazy var columnLine: ColumnLine = {
+        let l = ColumnLine(key: "columnLine", plain: 0.36)
+        l.onMove = { [weak self] in self?.needsLayout = true }
+        return l
+    }()
     private var popup: Popup?
 
     private(set) var full = false
@@ -459,9 +471,19 @@ final class MainView: Flipped {
     private func layoutPages() {
         let W = bounds.width, H = bounds.height
         let small = W < 760 || H < 560
-        let list: CGFloat = full || small || !commandsShown ? 0 : min(300, max(190, W * 0.24))
+        let shown = !(full || small || !commandsShown)
+        var list: CGFloat = 0, gap: CGFloat = 20
         let area: NSRect
-        if full {
+        if shown {
+            // ⌘H: the commands from the side column's dashes to the line (left of the middle until it is moved), the
+            // conversation from the line to the other side's, each as far from the line as from its edge
+            let edge = Spacing.column(W) + 29
+            gap = max(28, (W / 2 - edge) * 0.1)
+            let line = columnLine.x(W, from: edge, to: W - edge, least: 2 * gap + 140)
+            let top = Spacing.innerTop(H)
+            area = NSRect(x: edge + gap, y: top, width: max(0, W - 2 * (edge + gap)), height: max(0, H - top * 2))
+            list = max(0, line - edge - 2 * gap)
+        } else if full {
             // the terminal across the whole window
             area = NSRect(x: 40, y: 40, width: max(0, W - 80), height: max(0, H - 40 - 28))
         } else if small {
@@ -476,6 +498,7 @@ final class MainView: Flipped {
             guard let p = t.page else { continue }
             p.area = area
             p.list = list
+            p.gap = gap
             p.small = small
             p.bare = full
             p.frame = bounds
@@ -505,6 +528,16 @@ final class MainView: Flipped {
         right.isHidden = small || full
         strip.frame = NSRect(x: 0, y: 0, width: W, height: 28)
         marks.frame = NSRect(x: 14, y: 14, width: 13, height: 40)
+        // the line between the commands and the conversation, over the page, while both are shown
+        columnLine.mirrored = Arrange.sidesTraded
+        if let p = page, p.list > 0, p.lineShown {
+            columnLine.isHidden = false
+            columnLine.place(x: p.lineX, top: p.area.minY, height: p.area.height)
+            columnLine.frame = Spacing.side(columnLine.frame, W)
+            addSubview(columnLine, positioned: .above, relativeTo: p)
+        } else {
+            columnLine.isHidden = true
+        }
         popup?.frame = bounds
     }
 
@@ -518,6 +551,11 @@ final class MainView: Flipped {
         }
         // a program with the terminal's keys (vim, python…): its own, but for ⌘ and its letters
         let programKeys = page?.programHasKeys ?? false
+        // ⌃⇧← / ⌃⇧→: the line between the commands and the conversation moved
+        if mods == [.control, .shift], e.keyCode == 123 || e.keyCode == 124, !columnLine.isHidden, !programKeys {
+            columnLine.nudge(e.keyCode == 123 ? -1 : 1)
+            return true
+        }
         if mods == [.command, .shift] {
             switch e.keyCode {
             case 3: toggleFull(); return true                 // ⇧⌘F

@@ -80,6 +80,8 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
     private var running = false
     override var busy: Bool { running }
     private var full = false
+    /// the line between the commands and the conversation stands: the commands shown beside what is said
+    var lineShown: Bool { list > 0 && !bare && !full && mode != .plain }
     /// the whole column taken by a program reading key by key (python…), not by one of its own screen
     private var interactive = false
     /// while a command runs: whether its program reads key by key
@@ -838,6 +840,8 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
         screen.isHidden = !showScreen
         if showScreen != screenShown {
             screenShown = showScreen
+            // the line between the commands and the conversation comes and goes with it
+            superview?.needsLayout = true
             for v in [talkScroll, box, whereLabel, hintsLabel, history, title] as [NSView] {
                 v.alphaValue = showScreen ? 0 : 1
             }
