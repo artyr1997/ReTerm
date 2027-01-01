@@ -583,11 +583,19 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
 
     private func render(stick: Bool = false) {
         talk.set(pieces().all, stick: stick)
+        // the tabs' names (the first command) told when they change; the window's title is where the shell is
         let name = tabTitle
-        if title.stringValue != name {
-            title.stringValue = name
+        if name != toldName {
+            toldName = name
             onTitle?()
         }
+        showTitle()
+    }
+
+    private var toldName = ""
+    /// the window's title: the shell's folder (~ for home)
+    private func showTitle() {
+        if title.stringValue != place { title.stringValue = place }
     }
 
     /// the live answer only, as it comes
@@ -598,6 +606,7 @@ final class TermPage: ModePage, LocalProcessDelegate, TerminalViewDelegate {
 
     private func showWhere() {
         whereLabel.stringValue = place + (running ? " ⋯" : "")
+        showTitle()
     }
 
     // ── what the tab said, kept ──
