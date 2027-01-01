@@ -67,7 +67,7 @@ class ModePage: Flipped {
     }
 
     func layoutTitle() {
-        Hints.mark(title, "Title", "The tab shown: its first command.")
+        Hints.mark(title, "Title", "The folder the shell is in.")
         let W = bounds.width, H = bounds.height
         turns.frame = NSRect(x: 0, y: 0, width: 58, height: max(0, H))
         if turns.transcript !== transcript {
