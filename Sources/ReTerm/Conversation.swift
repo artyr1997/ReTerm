@@ -344,8 +344,8 @@ final class InputBox: Flipped, NSTextViewDelegate {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        Ink.line.setFill()
-        // the line under what is typed, a little bolder than a hairline
+        // the line under what is typed, a little bolder than a hairline, as bright as the side columns' dashes
+        NSColor(white: 1, alpha: 0.25).setFill()
         NSRect(x: 0, y: bounds.height - 2, width: bounds.width, height: 2).fill()
     }
 
