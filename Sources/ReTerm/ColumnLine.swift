@@ -45,12 +45,12 @@ final class ColumnLine: NSView {
         return min(max(at, a + least), b - least)
     }
 
-    /// how much of the height between the two it is: a short line in its middle, as tall as a side column's dashes
-    static let length: CGFloat = 0.175
+    /// how tall it is: a short line in the middle of the height, 256 points (on the 8-point grid), less if there is not the room
+    static let length: CGFloat = 256
 
     /// stood at `x`, in the middle of what runs from `top`, `height` tall
     func place(x: CGFloat, top: CGFloat, height: CGFloat) {
-        let h = min(max(0, height), max(80, height * Self.length))
+        let h = min(max(0, height), Self.length)
         frame = NSRect(x: x - Self.reach / 2, y: top + (height - h) / 2, width: Self.reach, height: h)
     }
 
