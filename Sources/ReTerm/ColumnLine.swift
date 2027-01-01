@@ -45,8 +45,8 @@ final class ColumnLine: NSView {
         return min(max(at, a + least), b - least)
     }
 
-    /// how tall it is: a short line in the middle of the height, 256 points (on the 8-point grid), less if there is not the room
-    static let length: CGFloat = 256
+    /// how tall it is: a short line in the middle of the height, 128 points (on the 8-point grid), less if there is not the room
+    static let length: CGFloat = 128
 
     /// stood at `x`, in the middle of what runs from `top`, `height` tall
     func place(x: CGFloat, top: CGFloat, height: CGFloat) {
