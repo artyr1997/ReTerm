@@ -35,7 +35,20 @@ enum Arrange {
         return (slot % 2 == 0, slot < 2)
     }
 
+    /// a new window at a place ReDesk chose (cells picked on its plus board, and this app's letter)
+    static var openAt: ((NSRect) -> Void)?
+
     static func start() {
+        DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.artursavytskyi.re.open"), object: nil, queue: .main) { note in
+            // "<bundle> <x> <y> <width> <height>", in the screens' points (from the main one's bottom left)
+            let parts = (note.object as? String ?? "").split(separator: " ").map(String.init)
+            guard parts.count == 5, parts[0] == Bundle.main.bundleIdentifier else { return }
+            let n = parts.dropFirst().compactMap { Double($0) }
+            guard n.count == 4, n[2] > 0, n[3] > 0 else { return }
+            NSApp.activate(ignoringOtherApps: true)
+            openAt?(NSRect(x: n[0], y: n[1], width: n[2], height: n[3]))
+        }
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("com.artursavytskyi.re.arrange"), object: nil, queue: .main) { note in
             // "<bundle> <button1…4|rename1…4|bands|sides> <left|right|up|down|here>"
