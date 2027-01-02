@@ -484,8 +484,9 @@ final class MainView: Flipped {
             area = NSRect(x: edge + gap, y: top, width: max(0, W - 2 * (edge + gap)), height: max(0, H - top * 2))
             list = max(0, line - edge - 2 * gap)
         } else if full {
-            // the terminal across the whole window
-            area = NSRect(x: 40, y: 40, width: max(0, W - 80), height: max(0, H - 40 - 28))
+            // the terminal across the whole window, its foot (the input) where it stands out of FULL: wider, not lower
+            let foot = small ? H - 44 : H - Spacing.innerTop(H)
+            area = NSRect(x: 40, y: 40, width: max(0, W - 80), height: max(0, foot - 40))
         } else if small {
             area = NSRect(x: 36, y: 48, width: max(0, W - 36 - 24), height: max(0, H - 48 - 44))
         } else {
